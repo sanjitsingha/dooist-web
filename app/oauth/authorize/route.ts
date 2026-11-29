@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { safeInternalPath } from "@/lib/safeRedirect";
 import { createClient } from "@/lib/supabase/server";
 import {
   authorizationResponse,
@@ -8,7 +9,6 @@ import {
   getMcpBaseUrl,
   isAllowedRedirectUri,
   parseScopes,
-  safeInternalPath,
   validCodeChallenge,
 } from "@/lib/mcp/oauth";
 
