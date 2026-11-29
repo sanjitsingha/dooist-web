@@ -49,7 +49,13 @@ type Section =
   | "integrations"
   | "feedback";
 
-const SECTIONS: readonly { id: Section; label: string; icon: LucideIcon }[] = [
+/**
+ * The ChatGPT integration is hidden until it's ready to offer. Its pane and the /mcp server stay in
+ * the code; set this to true to bring the Integrations section back.
+ */
+const SHOW_INTEGRATIONS = false;
+
+const ALL_SECTIONS: readonly { id: Section; label: string; icon: LucideIcon }[] = [
   { id: "general", label: "General", icon: Settings2 },
   { id: "appearance", label: "Appearance", icon: SunMoon },
   { id: "notifications", label: "Notifications", icon: Bell },
@@ -57,6 +63,8 @@ const SECTIONS: readonly { id: Section; label: string; icon: LucideIcon }[] = [
   { id: "integrations", label: "Integrations", icon: Blocks },
   { id: "feedback", label: "Feedback", icon: MessageSquareText },
 ];
+
+const SECTIONS = ALL_SECTIONS.filter(({ id }) => SHOW_INTEGRATIONS || id !== "integrations");
 
 const LOOKS: readonly { value: Appearance; label: string; icon: LucideIcon }[] = [
   { value: "light", label: "Light", icon: Sun },
