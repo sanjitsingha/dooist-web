@@ -6,6 +6,7 @@ import {
   CalendarSync,
   Check,
   ChevronDown,
+  ChevronRight,
   LoaderCircle,
   MessageSquareText,
   Moon,
@@ -24,6 +25,7 @@ import { Sheet } from "@/components/home/Sheet";
 import { Pagination } from "@/components/reporting/Pagination";
 import { useCalendarConnection, type CalendarProblem } from "@/hooks/useCalendarConnection";
 import { useHideCompleted } from "@/hooks/useHideCompleted";
+import { useDefaultTab } from "@/hooks/useDefaultTab";
 import {
   useNotificationPermission,
   useNotificationSettings,
@@ -172,6 +174,178 @@ function AppearancePane({
   );
 }
 
+function GeneralPane({
+  user,
+  onRestoreTodo,
+  whenSaved,
+}: {
+  user: CurrentUser;
+  onRestoreTodo: (todo: Todo) => void;
+  whenSaved: () => Promise<void>;
+}) {
+  const { hideCompleted, setHideCompleted } = useHideCompleted(user.id);
+  const { defaultTab, setDefaultTab } = useDefaultTab(user.id);
+  const [showDeleted, setShowDeleted] = useState(false);
+
+  return (
+    <Pane title="General">
+      <div className={TEXT_ROW}>
+        <label htmlFor="default-tab" className="min-w-0 flex-1">
+          <span className={ROW_TITLE}>Default tab to open</span>
+          <span className={ROW_DESCRIPTION}>Choose which page opens when you open Dooist.</span>
+        </label>
+        <select
+          id="default-tab"
+          value={defaultTab}
+          onChange={(event) =>
+            setDefaultTab(event.target.value === "overview" ? "overview" : "today")
+          }
+          className="h-9 shrink-0 cursor-pointer rounded-lg border border-line bg-surface px-2.5 text-sm font-medium text-text transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
+        >
+          <option value="overview">Overview</option>
+          <option value="today">Today</option>
+        </select>
+      </div>
+      <SwitchRow
+        title="Hide completed todos"
+        description="Todos you’ve marked as done don’t show on Today, in this browser. Search and Reporting still show them."
+        checked={hideCompleted}
+        disabled={false}
+        onChange={setHideCompleted}
+      />
+      <button
+        type="button"
+        onClick={() => setShowDeleted(true)}
+        className={`-mx-2 flex w-full min-h-16 items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-field ${FOCUS}`}
+      >
+        <span className="min-w-0 flex-1">
+          <span className={ROW_TITLE}>Recently deleted</span>
+          <span className={ROW_DESCRIPTION}>View and restore deleted todos.</span>
+        </span>
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />
+      </button>
+      {showDeleted ? (
+        <RecentlyDeletedSheet
+          user={user}
+          onRestore={onRestoreTodo}
+          whenSaved={whenSaved}
+          onClose={() => setShowDeleted(false)}
+        />
+      ) : null}
+    </Pane>
+  );
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+const DELETED_PAGE_SIZE = 5;
+
+function deletedAgo(at: number, now: Date): string {
+  const days = Math.round(
+    (fromDateKey(toDateKey(now)).getTime() - fromDateKey(toDateKey(new Date(at))).getTime()) / DAY,
+  );
+  if (days <= 0) return "Deleted today";
+  if (days === 1) return "Deleted yesterday";
+  return `Deleted ${days} days ago`;
+}
+
+function RecentlyDeletedSheet({
+  user,
+  onRestoreTodo,
+  whenSaved,
+  onClose,
+}: {
+  user: CurrentUser;
+  onRestoreTodo: (todo: Todo) => void;
+  whenSaved: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const { todos, status, retry, restore } = useRecentlyDeleted(user.id, whenSaved, onRestoreTodo);
+  const now = useNow();
+  const [requestedPage, setRequestedPage] = useState(1);
+  const [notice, setNotice] = useState<string | null>(null);
+  const page = Math.max(1, Math.min(requestedPage, Math.ceil(todos.length / DELETED_PAGE_SIZE)));
+  const shown = todos.slice((page - 1) * DELETED_PAGE_SIZE, page * DELETED_PAGE_SIZE);
+
+  const bringBack = (todo: Todo) => {
+    restore(todo);
+    setNotice(`“${todo.title}” is back, due ${formatDayPhrase(todo.dueDate, now)}.`);
+  };
+
+  return (
+    <Sheet label="Recently deleted" large onRequestClose={onClose}>
+      <h2 className="mb-1 pr-10 text-xl font-bold text-text">Recently deleted</h2>
+      <p className="mb-4 text-sm leading-5 text-muted">
+        Todos you deleted in the last {RECENTLY_DELETED_DAYS} days. Restore puts one back on its due
+        date, just as it was.
+      </p>
+      {notice ? (
+        <p role="status" className="mb-3 rounded-xl bg-canvas p-3 text-sm leading-5 text-success">
+          {notice}
+        </p>
+      ) : null}
+      {status === "loading" ? (
+        <div role="status" className={`${TEXT_ROW} text-sm text-muted`}>
+          Loading…
+        </div>
+      ) : status === "error" ? (
+        <div className={TEXT_ROW}>
+          <span className="min-w-0 flex-1 text-sm leading-5 text-muted">
+            Couldn’t load your deleted todos.
+          </span>
+          <button
+            type="button"
+            onClick={retry}
+            className={`${BUTTON} shrink-0 bg-field text-text enabled:hover:bg-line`}
+          >
+            Try again
+          </button>
+        </div>
+      ) : todos.length === 0 ? (
+        <p className="py-2.5 text-sm leading-5 text-muted">
+          Nothing deleted in the last {RECENTLY_DELETED_DAYS} days.
+        </p>
+      ) : (
+        <>
+          <ul>
+            {shown.map(({ todo, deletedAt }) => (
+              <li key={todo.id} className={`${TEXT_ROW} border-b border-line last:border-b-0`}>
+                <span className="min-w-0 flex-1">
+                  <span className={`${ROW_TITLE} truncate`}>{todo.title}</span>
+                  <span className={ROW_DESCRIPTION}>
+                    {[
+                      `Due ${formatDueDateTime(todo.dueDate, todo.dueTime, now)}`,
+                      ...(todo.completed ? ["Done"] : []),
+                      deletedAgo(deletedAt, now),
+                    ].join(" · ")}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => bringBack(todo)}
+                  aria-label={`Restore ${todo.title}`}
+                  className={`flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm text-text transition-colors hover:text-primary ${FOCUS}`}
+                >
+                  <RotateCcw aria-hidden="true" className="size-4" />
+                  Restore
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3">
+            <Pagination
+              page={page}
+              pageSize={DELETED_PAGE_SIZE}
+              total={todos.length}
+              label="Recently deleted pages"
+              onChange={setRequestedPage}
+            />
+          </div>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
 function SectionTitle({ children }: { children: string }) {
   return <h4 className="pt-4 pb-1 text-[13px] font-semibold text-muted">{children}</h4>;
 }
@@ -214,157 +388,6 @@ function SwitchRow({
         className="peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink"
       />
     </label>
-  );
-}
-
-const DAY = 24 * 60 * 60 * 1000;
-/** Only a few deleted todos at a time, so the list stays short inside Settings. */
-const DELETED_PAGE_SIZE = 5;
-
-/** "Deleted today", "Deleted yesterday" or "Deleted 3 days ago", by calendar day. */
-function deletedAgo(at: number, now: Date): string {
-  const days = Math.round(
-    (fromDateKey(toDateKey(now)).getTime() - fromDateKey(toDateKey(new Date(at))).getTime()) / DAY,
-  );
-  if (days <= 0) return "Deleted today";
-  if (days === 1) return "Deleted yesterday";
-  return `Deleted ${days} days ago`;
-}
-
-/** Todos deleted lately, the latest first, each with a button that brings it back. */
-function RecentlyDeleted({
-  user,
-  whenSaved,
-  onRestoreTodo,
-}: {
-  user: CurrentUser;
-  whenSaved: () => Promise<void>;
-  onRestoreTodo: (todo: Todo) => void;
-}) {
-  const { todos, status, retry, restore } = useRecentlyDeleted(user.id, whenSaved, onRestoreTodo);
-  const now = useNow();
-  const [requestedPage, setRequestedPage] = useState(1);
-  const [notice, setNotice] = useState<string | null>(null);
-  // Restoring can shorten the list, so fall back to the last page that still exists.
-  const page = Math.max(1, Math.min(requestedPage, Math.ceil(todos.length / DELETED_PAGE_SIZE)));
-  const shown = todos.slice((page - 1) * DELETED_PAGE_SIZE, page * DELETED_PAGE_SIZE);
-
-  const bringBack = (todo: Todo) => {
-    restore(todo);
-    setNotice(`“${todo.title}” is back, due ${formatDayPhrase(todo.dueDate, now)}.`);
-  };
-
-  let list: ReactNode;
-  if (status === "loading") {
-    list = (
-      <div role="status" className={`${TEXT_ROW} text-sm text-muted`}>
-        Loading…
-      </div>
-    );
-  } else if (status === "error") {
-    list = (
-      <div className={TEXT_ROW}>
-        <span className="min-w-0 flex-1 text-sm leading-5 text-muted">
-          Couldn’t load your deleted todos.
-        </span>
-        <button
-          type="button"
-          onClick={retry}
-          className={`${BUTTON} shrink-0 bg-field text-text enabled:hover:bg-line`}
-        >
-          Try again
-        </button>
-      </div>
-    );
-  } else if (todos.length === 0) {
-    list = (
-      <p className="py-2.5 text-sm leading-5 text-muted">
-        Nothing deleted in the last {RECENTLY_DELETED_DAYS} days.
-      </p>
-    );
-  } else {
-    list = (
-      <>
-        <ul>
-          {shown.map(({ todo, deletedAt }) => (
-            <li key={todo.id} className={`${TEXT_ROW} border-b border-line last:border-b-0`}>
-              <span className="min-w-0 flex-1">
-                <span className={`${ROW_TITLE} truncate`}>{todo.title}</span>
-                <span className={ROW_DESCRIPTION}>
-                  {[
-                    `Due ${formatDueDateTime(todo.dueDate, todo.dueTime, now)}`,
-                    ...(todo.completed ? ["Done"] : []),
-                    deletedAgo(deletedAt, now),
-                  ].join(" · ")}
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => bringBack(todo)}
-                aria-label={`Restore ${todo.title}`}
-                className={`flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm text-text transition-colors hover:text-primary ${FOCUS}`}
-              >
-                <RotateCcw aria-hidden="true" className="size-4" />
-                Restore
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-3">
-          <Pagination
-            page={page}
-            pageSize={DELETED_PAGE_SIZE}
-            total={todos.length}
-            label="Recently deleted pages"
-            onChange={setRequestedPage}
-          />
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <SectionTitle>Recently deleted</SectionTitle>
-      <p className="text-[13px] leading-[18px] text-muted">
-        Todos you deleted in the last {RECENTLY_DELETED_DAYS} days. Restore puts one back on its due
-        date, just as it was.
-      </p>
-      {notice ? (
-        <p role="status" className="mt-3 rounded-xl bg-canvas p-3 text-sm leading-5 text-success">
-          {notice}
-        </p>
-      ) : null}
-      {list}
-    </>
-  );
-}
-
-/** Settings for how todos show, and Recently deleted. */
-function GeneralPane({
-  user,
-  whenSaved,
-  onRestoreTodo,
-}: {
-  user: CurrentUser;
-  whenSaved: () => Promise<void>;
-  onRestoreTodo: (todo: Todo) => void;
-}) {
-  const { hideCompleted, setHideCompleted } = useHideCompleted();
-  return (
-    <Pane title="General">
-      <SectionTitle>Todos</SectionTitle>
-      <SwitchRow
-        title="Hide completed todos"
-        description="Todos you’ve marked as done don’t show on Today, in this browser. Search and Reporting still show them."
-        checked={hideCompleted}
-        disabled={false}
-        onChange={setHideCompleted}
-      />
-
-      <div aria-hidden="true" className="mt-3 h-px bg-line" />
-      <RecentlyDeleted user={user} whenSaved={whenSaved} onRestoreTodo={onRestoreTodo} />
-    </Pane>
   );
 }
 
@@ -604,10 +627,25 @@ function ChatGPTIcon({ className }: { className?: string }) {
 function IntegrationsPane() {
   return (
     <Pane title="Integrations">
-      <div className={`-mx-2 ${ROW}`}>
-        <ChatGPTIcon className="size-[22px] shrink-0 text-text" />
-        <span className="min-w-0 flex-1 text-base text-text">ChatGPT</span>
-        <span className="shrink-0 text-sm text-muted">Coming soon</span>
+      <div>
+        <div className={`-mx-2 ${ROW}`}>
+          <ChatGPTIcon className="size-[22px] shrink-0 text-text" />
+          <span className="min-w-0 flex-1 text-base text-text">ChatGPT</span>
+          <a
+            href="https://chatgpt.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 rounded-lg px-3 py-2 text-sm font-semibold text-primary hover:bg-field"
+          >
+            Open ChatGPT
+          </a>
+        </div>
+        <p className="-mt-1 px-2 text-sm leading-5 text-muted">
+          Developer testing: add this MCP server in ChatGPT using
+        </p>
+        <code className="mt-1 block break-all px-2 text-xs text-muted">
+          https://dooist-ten.vercel.app/mcp
+        </code>
       </div>
     </Pane>
   );
@@ -833,18 +871,17 @@ export function SettingsSheet({
   user,
   appearance,
   onAppearanceChange,
-  whenSaved,
   onRestoreTodo,
+  whenSaved,
   version,
   onClose,
 }: {
   user: CurrentUser;
   appearance: Appearance;
   onAppearanceChange: (next: Appearance) => Promise<string | null>;
+  onRestoreTodo: (todo: Todo) => void;
   /** Resolves once this browser's todo changes have reached the account. */
   whenSaved: () => Promise<void>;
-  /** Brings back a deleted todo, from Recently deleted. */
-  onRestoreTodo: (todo: Todo) => void;
   /** The web app's version, sent with feedback. */
   version: string;
   onClose: () => void;
@@ -890,7 +927,11 @@ export function SettingsSheet({
           className="min-h-0 flex-1 overflow-y-auto p-5 pb-[max(20px,env(safe-area-inset-bottom))] md:p-8"
         >
           {section === "general" ? (
-            <GeneralPane user={user} whenSaved={whenSaved} onRestoreTodo={onRestoreTodo} />
+            <GeneralPane
+              user={user}
+              onRestoreTodo={onRestoreTodo}
+              whenSaved={whenSaved}
+            />
           ) : null}
           {section === "appearance" ? (
             <AppearancePane appearance={appearance} onChange={onAppearanceChange} />

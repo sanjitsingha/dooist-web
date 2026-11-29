@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   alternates: { canonical: `${SITE.url}${PRIVACY_PATH}` },
 };
 
-const LAST_UPDATED = "22 November 2026";
+const LAST_UPDATED = "29 November 2026";
 
 const SECTIONS = [
   { id: "who-we-are", title: "Who we are" },
@@ -124,6 +124,7 @@ export default function PrivacyPolicyPage() {
             <li>We collect what Dooist needs to work: your account details, todos and settings.</li>
             <li>We do not sell your information, show ads, or use analytics or ad trackers.</li>
             <li>Connecting Google Calendar is optional, and you can disconnect it at any time.</li>
+            <li>ChatGPT access is optional and requires your approval in Dooist.</li>
             <li>Your sticky notes stay on your phone and are never uploaded to our servers.</li>
             <li>You can delete your account and its data from inside the app at any time.</li>
           </ul>
@@ -180,6 +181,14 @@ export default function PrivacyPolicyPage() {
               section 6
             </a>
             .
+          </p>
+
+          <Subheading>ChatGPT connection information</Subheading>
+          <p>
+            If you connect Dooist to ChatGPT, we store the ChatGPT OAuth client details and hashed
+            authorization, access and refresh tokens needed to authenticate requests. Raw access
+            and refresh tokens are not stored. Access tokens expire after one hour; refresh tokens
+            expire after 90 days and can be revoked from ChatGPT’s connected-app settings.
           </p>
 
           <Subheading>Technical information</Subheading>
@@ -245,10 +254,11 @@ export default function PrivacyPolicyPage() {
           </p>
           <p>
             We do not sell your information, use it for advertising, or build advertising profiles.
-            We do not share your todos with ChatGPT or any other AI service, and we do not use them
-            to train AI models. ChatGPT is listed under Integrations in the app as a future feature
-            and does not send any data today. If we add it, it will be optional and we will update this
-            policy first.
+            We do not use your todos to train AI models. If you connect Dooist to ChatGPT and use
+            the integration, ChatGPT can read and make changes to your todos according to the
+            permissions you approve. The integration is optional; todo information is shared with
+            ChatGPT only through requests made using that connection. OpenAI handles information it
+            receives under its own terms and privacy policy.
           </p>
         </Section>
 
@@ -349,6 +359,11 @@ export default function PrivacyPolicyPage() {
               Google Calendar.
             </li>
             <li>
+              <strong className="font-semibold">OpenAI</strong>, if you choose to connect and use
+              Dooist in ChatGPT. ChatGPT receives the todo information needed to answer your request
+              and perform the actions you approve.
+            </li>
+            <li>
               <strong className="font-semibold">Expo</strong>, which delivers updates to the Android
               app.
             </li>
@@ -368,7 +383,8 @@ export default function PrivacyPolicyPage() {
             </li>
           </Bullets>
           <p>
-            Google, Expo and app stores also handle information under their own privacy policies.
+            Google, OpenAI, Expo and app stores also handle information under their own privacy
+            policies.
           </p>
         </Section>
 

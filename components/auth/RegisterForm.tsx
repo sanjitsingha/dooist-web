@@ -15,14 +15,13 @@ import { AuthField } from "@/components/auth/AuthField";
 import { signUp } from "@/lib/auth";
 import { isEmail, MIN_PASSWORD_LENGTH, passwordProblem } from "@/lib/validation";
 
-export function RegisterForm() {
+export function RegisterForm({ next = "/" }: { next?: string }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-
   // Next keeps visited pages alive but hidden, so a typed password must not outlast the page.
   useLayoutEffect(
     () => () => {
@@ -49,11 +48,11 @@ export function RegisterForm() {
       return;
     }
     setError(null);
-    const result = await signUp(name, email, password);
+    const result = await signUp(name, email, password, next);
     if (result.error) setError(result.error);
     else if (result.confirm) setConfirming(true);
     else {
-      router.replace("/");
+      router.replace(next);
       router.refresh();
     }
   };
@@ -68,7 +67,7 @@ export function RegisterForm() {
           We sent a link to {email.trim()}. Open it to confirm, then log in.
         </p>
         <Link
-          href="/login"
+          href={next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`}
           className="mt-8 flex h-12 items-center justify-center rounded-xl bg-primary text-base font-semibold text-white transition-colors hover:bg-primary-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           Go to log in
@@ -117,9 +116,13 @@ export function RegisterForm() {
       </form>
 
       <OrDivider />
-      <GoogleButton onError={setError} />
+      <GoogleButton onError={setError} redirectTo={next} />
 
-      <FooterPrompt prompt="Already have an account?" action="Log in" href="/login" />
+      <FooterPrompt
+        prompt="Already have an account?"
+        action="Log in"
+        href={next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`}
+      />
     </>
   );
 }

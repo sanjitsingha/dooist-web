@@ -1,15 +1,20 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "dooist.hideCompleted";
+const LEGACY_STORAGE_PREFIX = "dooist.hideCompletedTodos.";
 const listeners = new Set<() => void>();
 let remembered: boolean | null = null;
 
-function read(): boolean {
+function read(userId: string): boolean {
   if (remembered === null) {
     try {
-      remembered = localStorage.getItem(STORAGE_KEY) === "true";
+      const saved = localStorage.getItem(STORAGE_KEY);
+      remembered =
+        saved === null
+          ? localStorage.getItem(`${LEGACY_STORAGE_PREFIX}${userId}`) === "true"
+          : saved === "true";
     } catch {
       remembered = false;
     }
@@ -36,8 +41,21 @@ function subscribe(listener: () => void) {
 }
 
 /** Whether Today leaves out the todos already done. Off until it's turned on, in this browser. */
-export function useHideCompleted() {
-  const hideCompleted = useSyncExternalStore(subscribe, read, () => false);
+export function useHideCompleted(userId: string) {
+  const getSnapshot = useCallback(() => read(userId), [userId]);
+  const hideCompleted = useSyncExternalStore(subscribe, getSnapshot, () => false);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(STORAGE_KEY) !== null) return;
+      const legacy = localStorage.getItem(`${LEGACY_STORAGE_PREFIX}${userId}`);
+      if (legacy === null) return;
+      localStorage.setItem(STORAGE_KEY, legacy);
+      change(legacy === "true");
+    } catch {
+      // Private browsing can refuse storage. The preference remains available for this page.
+    }
+  }, [userId]);
 
   const setHideCompleted = useCallback((hidden: boolean) => {
     try {

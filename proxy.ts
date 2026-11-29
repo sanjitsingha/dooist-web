@@ -2,12 +2,22 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { PRIVACY_PATH } from "@/lib/site";
+import { safeInternalPath } from "@/lib/safeRedirect";
 import { supabaseConfig } from "@/lib/supabase/config";
 
 /** Only for people who aren't signed in. */
 const AUTH_PAGES = ["/login", "/register"];
 /** Open to everyone: public pages, and finishing a sign-in, which happens before there's a session. */
 const PUBLIC_PATHS = ["/auth/callback", PRIVACY_PATH];
+
+function isPublicPath(path: string) {
+  return (
+    PUBLIC_PATHS.includes(path) ||
+    path === "/mcp" ||
+    path.startsWith("/oauth/") ||
+    path.startsWith("/.well-known/oauth-")
+  );
+}
 
 /** Keeps the session fresh, and sends people to the right side of the login wall. */
 export async function proxy(request: NextRequest) {
@@ -34,13 +44,12 @@ export async function proxy(request: NextRequest) {
   const signedIn = Boolean(data?.claims);
   const path = request.nextUrl.pathname;
 
-  if (PUBLIC_PATHS.includes(path)) return response;
+  if (isPublicPath(path)) return response;
 
   const isAuthPage = AUTH_PAGES.includes(path);
   if (signedIn === isAuthPage) {
-    const target = request.nextUrl.clone();
-    target.pathname = signedIn ? "/" : "/login";
-    target.search = "";
+    const next = signedIn ? safeInternalPath(request.nextUrl.searchParams.get("next")) : null;
+    const target = new URL(next ?? (signedIn ? "/" : "/login"), request.url);
     const redirect = NextResponse.redirect(target);
     // A refreshed session has to survive the redirect.
     response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));

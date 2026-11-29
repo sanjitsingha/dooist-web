@@ -45,7 +45,13 @@ export function ErrorMessage({ message }: { message: string | null }) {
 }
 
 /** Leaves for Google's sign-in page. Problems go to `onError`, for the form's error line. */
-export function GoogleButton({ onError }: { onError: (message: string | null) => void }) {
+export function GoogleButton({
+  onError,
+  redirectTo,
+}: {
+  onError: (message: string | null) => void;
+  redirectTo?: string;
+}) {
   const [busy, setBusy] = useState(false);
 
   // Pressing Back on Google's page can restore this page as it was, spinner included.
@@ -60,7 +66,7 @@ export function GoogleButton({ onError }: { onError: (message: string | null) =>
   const continueWithGoogle = async () => {
     onError(null);
     setBusy(true);
-    const problem = await signInWithGoogle();
+    const problem = await signInWithGoogle(redirectTo);
     // On success the browser is already leaving, so the spinner stays until it's gone.
     if (problem) {
       setBusy(false);

@@ -5,6 +5,7 @@ import {
 } from "@supabase/supabase-js";
 
 import { createClient } from "@/lib/supabase/client";
+import { safeInternalPath } from "@/lib/safeRedirect";
 
 /** What a sign-in action gives back: null, or what went wrong, ready to show. */
 export type AuthProblem = string | null;
@@ -39,11 +40,23 @@ function describe(error: unknown): string {
 }
 
 /** Where Google and the confirmation email come back to. */
-function callbackUrl() {
-  return `${window.location.origin}/auth/callback`;
+function callbackUrl(next?: string) {
+  rememberCallbackNext(next);
+  return new URL("/auth/callback", window.location.origin).toString();
+}
+
+function rememberCallbackNext(next?: string) {
+  const safeNext = safeInternalPath(next);
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  if (!safeNext || safeNext === "/") {
+    document.cookie = `dooist_auth_next=; Max-Age=0; Path=/auth/callback; SameSite=Lax${secure}`;
+    return;
+  }
+  document.cookie = `dooist_auth_next=${encodeURIComponent(safeNext)}; Max-Age=86400; Path=/auth/callback; SameSite=Lax${secure}`;
 }
 
 export async function logIn(email: string, password: string): Promise<AuthProblem> {
+  rememberCallbackNext();
   try {
     const { error } = await createClient().auth.signInWithPassword({
       email: email.trim(),
@@ -60,6 +73,7 @@ export async function signUp(
   name: string,
   email: string,
   password: string,
+  next?: string,
 ): Promise<{ error: AuthProblem; confirm: boolean }> {
   try {
     const { data, error } = await createClient().auth.signUp({
@@ -67,25 +81,32 @@ export async function signUp(
       password,
       options: {
         data: { name: name.trim() },
-        emailRedirectTo: callbackUrl(),
+        emailRedirectTo: callbackUrl(next),
       },
     });
-    if (error) return { error: describe(error), confirm: false };
+    if (error) {
+      rememberCallbackNext();
+      return { error: describe(error), confirm: false };
+    }
+    if (data.session) rememberCallbackNext();
     return { error: null, confirm: !data.session };
   } catch (error) {
+    rememberCallbackNext();
     return { error: describe(error), confirm: false };
   }
 }
 
 /** Leaves for Google's page. It comes back through app/auth/callback/route.ts. */
-export async function signInWithGoogle(): Promise<AuthProblem> {
+export async function signInWithGoogle(next?: string): Promise<AuthProblem> {
   try {
     const { error } = await createClient().auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: callbackUrl() },
+      options: { redirectTo: callbackUrl(next) },
     });
+    if (error) rememberCallbackNext();
     return error ? describe(error) : null;
   } catch (error) {
+    rememberCallbackNext();
     return describe(error);
   }
 }

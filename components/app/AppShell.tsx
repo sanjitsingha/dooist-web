@@ -1,7 +1,17 @@
 "use client";
 
 import { X } from "lucide-react";
-import { createContext, use, useCallback, useMemo, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { AccountSheet } from "@/components/app/AccountSheet";
 import { BottomNav, Sidebar } from "@/components/app/AppNav";
@@ -12,6 +22,7 @@ import { AddTodoSheet } from "@/components/home/TodoSheets";
 import { useAddTodoShortcut } from "@/hooks/useAddTodoShortcut";
 import { useAppearance } from "@/hooks/useAppearance";
 import { useBrowserNotifications } from "@/hooks/useBrowserNotifications";
+import { readDefaultTab } from "@/hooks/useDefaultTab";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useToday } from "@/hooks/useToday";
 import { useTodos } from "@/hooks/useTodos";
@@ -53,6 +64,9 @@ export function AppShell({
   version: string;
   children: ReactNode;
 }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const checkedInitialTab = useRef(false);
   const today = useToday();
   const todos = useTodos(user.id);
   // Until a day is picked, it follows today, including past midnight.
@@ -65,6 +79,14 @@ export function AppShell({
   const { appearance, setAppearance } = useAppearance(user.id);
   const alerts = useNotifications(user.id, todos.todos, version);
   const [accountError, setAccountError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (checkedInitialTab.current || pathname == null) return;
+    checkedInitialTab.current = true;
+    if (pathname === "/" && readDefaultTab(user.id) === "overview") {
+      router.replace("/overview");
+    }
+  }, [pathname, router, user.id]);
 
   const selected = picked ?? today;
   const openAddAt = useCallback((date: DateKey, time: TimeKey) => setAdding({ date, time }), []);
@@ -160,8 +182,8 @@ export function AppShell({
             user={user}
             appearance={appearance}
             onAppearanceChange={setAppearance}
-            whenSaved={todos.whenSaved}
             onRestoreTodo={todos.restoreTodo}
+            whenSaved={todos.whenSaved}
             version={version}
             onClose={() => setSettingsOpen(false)}
           />

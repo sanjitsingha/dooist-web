@@ -30,6 +30,7 @@ export function HomeScreen() {
     today,
     selected,
     selectDate,
+    user,
     todos,
     status,
     retry,
@@ -39,7 +40,7 @@ export function HomeScreen() {
     openAddAt,
   } = useApp();
   const { view, toggle: toggleView } = useTodoView();
-  const { hideCompleted } = useHideCompleted();
+  const { hideCompleted } = useHideCompleted(user.id);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const { pending, completed } = useMemo(() => {

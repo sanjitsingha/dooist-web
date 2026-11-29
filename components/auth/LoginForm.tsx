@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useLayoutEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useLayoutEffect, useState } from "react";
 
 import {
   ErrorMessage,
@@ -14,12 +14,17 @@ import { AuthField } from "@/components/auth/AuthField";
 import { logIn } from "@/lib/auth";
 import { isEmail } from "@/lib/validation";
 
-export function LoginForm() {
+export function LoginForm({
+  next = "/",
+  callbackError = false,
+}: {
+  next?: string;
+  callbackError?: boolean;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-
   // Next keeps visited pages alive but hidden, so a typed password must not outlast the page.
   useLayoutEffect(
     () => () => {
@@ -45,7 +50,7 @@ export function LoginForm() {
       setError(problem);
       return;
     }
-    router.replace("/");
+    router.replace(next);
     router.refresh();
   };
 
@@ -78,29 +83,25 @@ export function LoginForm() {
         {error ? (
           <ErrorMessage message={error} />
         ) : (
-          <Suspense fallback={null}>
-            <CallbackError />
-          </Suspense>
+          <ErrorMessage
+            message={
+              callbackError
+                ? "That link couldn’t sign you in. If you just confirmed your email, log in here."
+                : null
+            }
+          />
         )}
         <SubmitButton label="Log in" />
       </form>
 
       <OrDivider />
-      <GoogleButton onError={setError} />
+      <GoogleButton onError={setError} redirectTo={next} />
 
-      <FooterPrompt prompt="New here?" action="Create an account" href="/register" />
+      <FooterPrompt
+        prompt="New here?"
+        action="Create an account"
+        href={next === "/" ? "/register" : `/register?next=${encodeURIComponent(next)}`}
+      />
     </>
-  );
-}
-
-/** Shown when coming back from Google or a confirmation link that couldn't finish signing in. */
-function CallbackError() {
-  const failed = useSearchParams().get("error") === "callback";
-  return (
-    <ErrorMessage
-      message={
-        failed ? "That link couldn’t sign you in. If you just confirmed your email, log in here." : null
-      }
-    />
   );
 }

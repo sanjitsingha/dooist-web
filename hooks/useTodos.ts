@@ -121,13 +121,13 @@ export function useTodos(userId: string) {
   }, [load]);
 
   const write = useCallback(
-    (show: (current: Todo[]) => Todo[], send: () => PromiseLike<WriteResult>) => {
+    (show: (current: Todo[]) => Todo[], send: () => PromiseLike<WriteResult>): Promise<boolean> => {
       writesStarted.current += 1;
       unsent.current += 1;
       setSaveError(null);
       setTodos(show);
 
-      queue.current = queue.current.then(async () => {
+      const operation = queue.current.then(async () => {
         let row: TodoRow | null = null;
         try {
           const result = await send();
@@ -145,7 +145,10 @@ export function useTodos(userId: string) {
           setTodos([...saved.current.values()]);
           setSaveError(SAVE_FAILED);
         }
+        return row !== null;
       });
+      queue.current = operation.then(() => undefined);
+      return operation;
     },
     [],
   );

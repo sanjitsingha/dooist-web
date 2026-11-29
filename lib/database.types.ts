@@ -62,6 +62,36 @@ export type FeedbackInsert = {
   platform: string | null;
 };
 
+export type McpOAuthClientRow = {
+  id: string;
+  name: string;
+  redirect_uris: string[];
+  created_at: string;
+};
+
+export type McpOAuthCodeRow = {
+  code_hash: string;
+  client_id: string;
+  user_id: string;
+  redirect_uri: string;
+  code_challenge: string;
+  scope: string;
+  resource: string;
+  expires_at: string;
+  created_at: string;
+};
+
+export type McpOAuthTokenRow = {
+  token_hash: string;
+  token_family_id: string;
+  client_id: string;
+  user_id: string;
+  scope: string;
+  resource: string;
+  expires_at: string;
+  created_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -86,6 +116,30 @@ export type Database = {
       feedback: {
         Row: FeedbackInsert & { id: string; user_id: string | null; created_at: string };
         Insert: FeedbackInsert;
+        Update: never;
+        Relationships: [];
+      };
+      mcp_oauth_clients: {
+        Row: McpOAuthClientRow;
+        Insert: Omit<McpOAuthClientRow, "created_at"> & { created_at?: string };
+        Update: never;
+        Relationships: [];
+      };
+      mcp_oauth_codes: {
+        Row: McpOAuthCodeRow;
+        Insert: Omit<McpOAuthCodeRow, "created_at"> & { created_at?: string };
+        Update: never;
+        Relationships: [];
+      };
+      mcp_oauth_access_tokens: {
+        Row: McpOAuthTokenRow;
+        Insert: Omit<McpOAuthTokenRow, "created_at"> & { created_at?: string };
+        Update: never;
+        Relationships: [];
+      };
+      mcp_oauth_refresh_tokens: {
+        Row: McpOAuthTokenRow;
+        Insert: Omit<McpOAuthTokenRow, "created_at"> & { created_at?: string };
         Update: never;
         Relationships: [];
       };

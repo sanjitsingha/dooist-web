@@ -8,6 +8,7 @@ import {
   CirclePlus,
   FileChartColumn,
   Info,
+  LayoutDashboard,
   LayoutList,
   PanelLeftClose,
   PanelLeftOpen,
@@ -37,6 +38,7 @@ const MENU_ITEM =
 
 /** The main pages. Profile isn't one: it's a modal, opened from the account dropdown. */
 export const PAGES = [
+  { href: "/overview", label: "Overview", icon: LayoutDashboard },
   { href: "/", label: "Today", icon: LayoutList },
   { href: "/upcoming", label: "Upcoming", icon: CalendarClock },
   { href: "/reporting", label: "Reporting", icon: FileChartColumn },
@@ -445,6 +447,9 @@ export function Sidebar({
   );
 }
 
+/** A main page by its address. The phone bar has room for some of them only, like the Android app. */
+const page = (href: (typeof PAGES)[number]["href"]) => PAGES.find((p) => p.href === href)!;
+
 const TAB = `flex h-full flex-1 cursor-pointer flex-col items-center justify-center gap-1.5 text-xs leading-[14px] ${FOCUS}`;
 
 /** Phones: the same bottom bar as the Android app. Profile opens the modal, with logging out. */
@@ -475,13 +480,13 @@ export function BottomNav({
       className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <div className="flex h-[72px] items-center">
-        {tab(PAGES[0])}
-        {tab(PAGES[1])}
+        {tab(page("/"))}
+        {tab(page("/upcoming"))}
         <button type="button" onClick={onAdd} className={`${TAB} font-medium text-subtle`}>
           <CirclePlus aria-hidden="true" className="size-[22px]" />
           Add Todo
         </button>
-        {tab(PAGES[2])}
+        {tab(page("/reporting"))}
         <button
           type="button"
           aria-haspopup="dialog"
