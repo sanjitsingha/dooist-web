@@ -15,6 +15,10 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export const metadata = { title: "Connect ChatGPT to Dooist" };
 
+// Everything here depends on the request (who's signed in, what ChatGPT asked for) and it may
+// redirect to log in, so it waits for the request instead of prerendering a placeholder.
+export const instant = false;
+
 export default async function ChatGPTConsentPage({
   searchParams,
 }: {
