@@ -1,8 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hashToken, oauthError, oauthJson } from "@/lib/mcp/oauth";
 
-export const runtime = "nodejs";
-
 export async function POST(request: Request) {
   if (!request.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
     return oauthError("invalid_request", 415);

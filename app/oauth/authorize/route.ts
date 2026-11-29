@@ -12,8 +12,6 @@ import {
   validCodeChallenge,
 } from "@/lib/mcp/oauth";
 
-export const runtime = "nodejs";
-
 function invalidRequest(message: string) {
   return new Response(message, {
     status: 400,

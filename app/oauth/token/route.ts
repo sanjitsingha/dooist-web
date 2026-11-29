@@ -12,8 +12,6 @@ import {
   validCodeVerifier,
 } from "@/lib/mcp/oauth";
 
-export const runtime = "nodejs";
-
 const ACCESS_TOKEN_SECONDS = 60 * 60;
 const REFRESH_TOKEN_SECONDS = 90 * 24 * 60 * 60;
 const MAX_BODY_BYTES = 8_192;

@@ -1,8 +1,6 @@
 import { randomToken, isAllowedRedirectUri, oauthError, oauthJson } from "@/lib/mcp/oauth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-export const runtime = "nodejs";
-
 type RegistrationRequest = {
   client_name?: unknown;
   redirect_uris?: unknown;

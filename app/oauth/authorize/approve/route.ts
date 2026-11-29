@@ -15,8 +15,6 @@ import {
   validCodeChallenge,
 } from "@/lib/mcp/oauth";
 
-export const runtime = "nodejs";
-
 export async function POST(request: NextRequest) {
   const originHeader = request.headers.get("origin");
   const referer = request.headers.get("referer");

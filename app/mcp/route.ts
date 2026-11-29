@@ -3,8 +3,6 @@ import { getMcpBaseUrl, MCP_PROTOCOL_VERSION } from "@/lib/mcp/config";
 import { canonicalResource, hashToken, parseScopes } from "@/lib/mcp/oauth";
 import { callMcpTool, MCP_TOOLS, type McpIdentity } from "@/lib/mcp/tools";
 
-export const runtime = "nodejs";
-
 type JsonRpcRequest = {
   jsonrpc?: unknown;
   id?: unknown;

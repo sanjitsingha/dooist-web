@@ -1,7 +1,5 @@
 import { getMcpBaseUrl, MCP_SCOPES } from "@/lib/mcp/config";
 
-export const runtime = "nodejs";
-
 export function GET() {
   const baseUrl = getMcpBaseUrl();
   return Response.json(
