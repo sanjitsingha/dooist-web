@@ -227,7 +227,7 @@ function GeneralPane({
       {showDeleted ? (
         <RecentlyDeletedSheet
           user={user}
-          onRestore={onRestoreTodo}
+          onRestoreTodo={onRestoreTodo}
           whenSaved={whenSaved}
           onClose={() => setShowDeleted(false)}
         />

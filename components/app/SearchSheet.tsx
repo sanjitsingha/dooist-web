@@ -232,7 +232,7 @@ export function SearchSheet({
   const [paging, setPaging] = useState({ search: "", page: 1 });
   const isDark = useIsDark();
   const { settings, setKind } = useNotificationSettings(user.id);
-  const { hideCompleted, setHideCompleted } = useHideCompleted();
+  const { hideCompleted, setHideCompleted } = useHideCompleted(user.id);
 
   useEffect(() => input.current?.focus(), []);
 
