@@ -1,6 +1,7 @@
 "use client";
 
-import { Clock, X } from "lucide-react";
+import { Clock, Plus, X } from "lucide-react";
+import { useEffect, useRef, type Ref } from "react";
 
 import { MINUTES_PER_DAY, fromDayMinutes, toDayMinutes, type TimeKey } from "@/lib/dates";
 
@@ -17,11 +18,13 @@ const dayMinutes = (hour12: number, minutes: number, isPm: boolean) =>
   ((hour12 % 12) + (isPm ? 12 : 0)) * 60 + minutes;
 
 function TimeSelect({
+  ref,
   label,
   value,
   options,
   onChange,
 }: {
+  ref?: Ref<HTMLSelectElement>;
   label: string;
   value: string;
   options: readonly Option[];
@@ -29,6 +32,7 @@ function TimeSelect({
 }) {
   return (
     <select
+      ref={ref}
       aria-label={label}
       value={value}
       onChange={(event) => onChange(event.target.value)}
@@ -48,20 +52,34 @@ function TimeSelect({
 
 /**
  * The time control for a due time and a reminder: hour, minute and AM or PM. The first one picked
- * fills in the others. With `earliest`, in minutes since midnight, times before it are off.
+ * fills in the others. With `earliest`, in minutes since midnight, times before it are off. With
+ * `addButton`, there's only an Add button until a time is set, which sets the time it is now.
  */
 export function TimeSelector({
   value,
   earliest = 0,
   onChange,
   onClear,
+  addButton = false,
 }: {
   value: TimeKey | "";
   earliest?: number;
   onChange: (time: TimeKey) => void;
   /** Shows a button to remove the time. */
   onClear?: () => void;
+  /** An Add button in place of the empty selects. */
+  addButton?: boolean;
 }) {
+  const hourSelect = useRef<HTMLSelectElement>(null);
+  const addControl = useRef<HTMLButtonElement>(null);
+  /** Where focus goes once the selects show or go, since the button pressed is gone by then. */
+  const focusNext = useRef<"hour" | "add" | null>(null);
+  useEffect(() => {
+    const target = focusNext.current === "hour" ? hourSelect.current : addControl.current;
+    if (focusNext.current) target?.focus();
+    focusNext.current = null;
+  }, [value]);
+
   const total = value ? toDayMinutes(value) : null;
   const hour = total === null ? null : Math.floor(total / 60) % 12 || 12;
   const minute = total === null ? null : total % 60;
@@ -101,11 +119,38 @@ export function TimeSelector({
     { value: "pm", label: "PM", disabled: dayMinutes(11, 59, true) < earliest },
   ];
 
+  if (addButton && !value) {
+    const add = () => {
+      const now = new Date();
+      const minutes = Math.max(now.getHours() * 60 + now.getMinutes(), earliest);
+      if (minutes >= MINUTES_PER_DAY) return;
+      focusNext.current = "hour";
+      onChange(fromDayMinutes(minutes));
+    };
+    return (
+      <div className="flex min-h-11 items-center gap-1.5 px-2">
+        <Clock aria-hidden="true" className="size-5 shrink-0 text-ink" />
+        <span className="mr-auto pl-1 text-base text-text">Time</span>
+        <button
+          ref={addControl}
+          type="button"
+          onClick={add}
+          aria-label="Add time"
+          className={`inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg bg-field px-3 text-sm font-medium text-text transition-colors hover:bg-line ${FOCUS}`}
+        >
+          <Plus aria-hidden="true" className="size-4 text-ink" />
+          Add
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-11 items-center gap-1.5 px-2">
       <Clock aria-hidden="true" className="size-5 shrink-0 text-ink" />
       <span className="mr-auto pl-1 text-base text-text">Time</span>
       <TimeSelect
+        ref={hourSelect}
         label="Hour"
         value={hour === null ? "" : String(hour)}
         options={hourOptions}
@@ -129,7 +174,10 @@ export function TimeSelector({
       {onClear ? (
         <button
           type="button"
-          onClick={onClear}
+          onClick={() => {
+            if (addButton) focusNext.current = "add";
+            onClear();
+          }}
           aria-label="Remove time"
           className={`-mr-1 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-field hover:text-ink ${FOCUS} ${
             value ? "" : "invisible"

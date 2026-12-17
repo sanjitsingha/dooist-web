@@ -21,7 +21,8 @@ const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visi
 
 /**
  * The due date modal, like the Android sheet: quick choices, a month, and an optional time under
- * it. Nothing changes on the todo until Done. Past days are off.
+ * it, behind an Add button that starts it at the time it is now. Nothing changes on the todo until
+ * Done. Past days are off.
  */
 export function DatePickerSheet({
   value,
@@ -89,6 +90,7 @@ export function DatePickerSheet({
         value={pickedTime}
         onChange={setPickedTime}
         onClear={() => setPickedTime("")}
+        addButton
       />
 
       <button
