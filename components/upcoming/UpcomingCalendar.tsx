@@ -21,6 +21,7 @@ import {
   SlotMark,
   SubHourLines,
   TimelineChip,
+  columnStyle,
   layoutBlocks,
   offsetOf,
   useSlotHover,
@@ -127,6 +128,7 @@ export function UpcomingCalendar({
         const blocks = layoutBlocks(
           timed.map(({ todo, start }) => ({
             start,
+            duration: todo.duration,
             contentHeight: contentHeights[todo.id] ?? ONE_LINE_HEIGHT,
           })),
           hourHeight,
@@ -269,8 +271,9 @@ export function UpcomingCalendar({
                       {timed.map(({ todo }, index) => (
                         <div
                           key={todo.id}
-                          className="absolute inset-x-0.5"
+                          className="absolute"
                           style={{
+                            ...columnStyle(blocks[index], 2, 2),
                             top: blocks[index].top,
                             height: blocks[index].height,
                             paddingBottom: BLOCK_GAP,
@@ -283,6 +286,7 @@ export function UpcomingCalendar({
                             showTime
                             fill
                             stacked
+                            height={todo.duration ? blocks[index].height - BLOCK_GAP : undefined}
                           />
                         </div>
                       ))}

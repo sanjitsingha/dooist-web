@@ -2,6 +2,7 @@
 
 import {
   memo,
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -18,6 +19,7 @@ import {
 import { useNow } from "@/hooks/useNow";
 import {
   MINUTES_PER_DAY,
+  formatDuration,
   formatTime,
   toDateKey,
   toDayMinutes,
@@ -58,12 +60,19 @@ export const GUTTER_WIDTH = 56;
 const GRID_TOP = 10;
 /** Room below 11 pm for a block that starts late to run past midnight. */
 export const GRID_BOTTOM = 64;
-/** A block reaches at most half an hour down. */
+/** A block for a todo without a duration reaches at most half an hour down. */
 const BLOCK_MINUTES = 30;
-/** Space below each block, so stacked blocks don't touch. */
+/** Space below each block, so stacked blocks don't touch, and between blocks side by side. */
 export const BLOCK_GAP = 2;
+/** A line of a block's title, and the space above and below the text. */
+const TITLE_LINE_HEIGHT = 18;
+const CHIP_PADDING = 10;
 /** How tall a one-line title is, until a block has been measured. */
-export const ONE_LINE_HEIGHT = 28;
+export const ONE_LINE_HEIGHT = CHIP_PADDING + TITLE_LINE_HEIGHT;
+/** The shortest a todo with a duration gets, room for one small line: 15 minutes, at first. */
+const MIN_SPAN_HEIGHT = 16;
+/** Leeway when comparing positions, which fall between pixels. */
+const EPSILON = 0.5;
 /** How much of the day shows above the time the timeline opens at. */
 const LEAD_MINUTES = 120;
 
@@ -78,26 +87,107 @@ const clampHeight = (height: number) => clamp(height, MIN_HOUR_HEIGHT, MAX_HOUR_
 export const offsetOf = (minutes: number, hourHeight: number) => GRID_TOP + (minutes / 60) * hourHeight;
 const hourLabel = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? "am" : "pm"}`;
 
-type BlockInput = { start: number; contentHeight: number };
+type BlockInput = { start: number; duration?: number; contentHeight: number };
+
+/** Where a block goes: how far down the day, and which of the columns side by side there. */
+export type Block = { top: number; height: number; column: number; columns: number };
 
 /**
- * Where each block goes at this zoom, the same rules as the Android timeline. A block starts at
- * its time and reaches down to the next todo's time (at most half an hour), but is never shorter
- * than its title. Todos too close for that are pushed down, so they stack instead of overlapping.
+ * Where each block goes at this zoom, given in order of time. A todo with a duration is exactly
+ * that tall, from its time to when it ends; a title that doesn't fit is cut short. One without
+ * follows the rules of the Android timeline: it reaches down to the next todo below it (at most
+ * half an hour), but is never shorter than its title, and todos too close for that are pushed
+ * down, so they stack instead of overlapping. A todo with a duration is never pushed, and nothing
+ * is pushed past one: todos that overlap it share the width, side by side.
  */
-export function layoutBlocks(inputs: readonly BlockInput[], hourHeight: number) {
-  let previousBottom = 0;
-  return inputs.map(({ start, contentHeight }, index) => {
-    const next = inputs[index + 1];
-    const top = Math.max(offsetOf(start, hourHeight), previousBottom);
+export function layoutBlocks(inputs: readonly BlockInput[], hourHeight: number): Block[] {
+  const blocks: Block[] = inputs.map(() => ({ top: 0, height: 0, column: 0, columns: 1 }));
+  /** Each block's lane: a column down the whole day, in which blocks never overlap. */
+  const laneOf: number[] = [];
+  /** The last block in each lane so far. */
+  const lastIn: number[] = [];
+
+  // A todo without a duration reaches down to the next block in its lane, at most half an hour.
+  const reach = (index: number, nextStart: number) => {
+    const block = blocks[index];
     const end = Math.min(
-      offsetOf(start + BLOCK_MINUTES, hourHeight),
-      next ? offsetOf(next.start, hourHeight) : Infinity,
+      offsetOf(inputs[index].start + BLOCK_MINUTES, hourHeight),
+      offsetOf(nextStart, hourHeight),
     );
-    const height = Math.max(contentHeight + BLOCK_GAP, end - top);
-    previousBottom = top + height;
-    return { top, height };
+    block.height = Math.max(inputs[index].contentHeight + BLOCK_GAP, end - block.top);
+  };
+
+  inputs.forEach(({ start, duration }, index) => {
+    const atTime = offsetOf(start, hourHeight);
+    // The lane it goes highest in, the first of those if several: at its time where it's free,
+    // or stacked below a todo without a duration. Otherwise a new lane.
+    let lane = lastIn.length;
+    let top = atTime;
+    let best = Infinity;
+    lastIn.forEach((previous, candidate) => {
+      const before = inputs[previous];
+      const free = before.duration
+        ? blocks[previous].top + blocks[previous].height
+        : blocks[previous].top + before.contentHeight + BLOCK_GAP;
+      const at = free <= atTime + EPSILON ? atTime : !before.duration && !duration ? free : null;
+      if (at !== null && at < best - EPSILON) {
+        best = at;
+        lane = candidate;
+        top = at;
+      }
+    });
+
+    const previous = lastIn[lane];
+    if (previous !== undefined && !inputs[previous].duration) reach(previous, start);
+    blocks[index].top = top;
+    // Without a duration, set once the next block in its lane is placed.
+    if (duration) {
+      blocks[index].height = Math.max(
+        MIN_SPAN_HEIGHT,
+        offsetOf(start + duration, hourHeight) - top,
+      );
+    }
+    laneOf[index] = lane;
+    lastIn[lane] = index;
   });
+  for (const last of lastIn) if (!inputs[last].duration) reach(last, Infinity);
+
+  // Blocks that overlap, directly or through others, share the width between the lanes they're in.
+  const byTop = blocks.map((_, index) => index).sort((a, b) => blocks[a].top - blocks[b].top || a - b);
+  let group: number[] = [];
+  let groupBottom = -Infinity;
+  const share = () => {
+    const lanes = Array.from(new Set(group.map((index) => laneOf[index]))).sort((a, b) => a - b);
+    for (const index of group) {
+      blocks[index].column = lanes.indexOf(laneOf[index]);
+      blocks[index].columns = lanes.length;
+    }
+  };
+  for (const index of byTop) {
+    const { top, height } = blocks[index];
+    if (group.length > 0 && top >= groupBottom - EPSILON) {
+      share();
+      group = [];
+      groupBottom = -Infinity;
+    }
+    group.push(index);
+    groupBottom = Math.max(groupBottom, top + height);
+  }
+  if (group.length > 0) share();
+  return blocks;
+}
+
+/**
+ * A block's place across, in its share of the width between `left` and `right` (in pixels from
+ * the edges), with a gap before the column beside it.
+ */
+export function columnStyle({ column, columns }: Block, left: number, right: number): CSSProperties {
+  const width = `(100% - ${left + right}px) / ${columns}`;
+  return {
+    left: `calc(${left}px + ${width} * ${column})`,
+    width: `calc(${width})`,
+    paddingRight: column < columns - 1 ? BLOCK_GAP : undefined,
+  };
 }
 
 /**
@@ -432,7 +522,8 @@ function useTimeDrag(
 
 /**
  * The picked day like a calendar's day view: times down the left, each timed todo as a block
- * tinted by priority, untimed todos in an "All day" row, and a red line at the current time.
+ * tinted by priority (as tall as its duration, if it has one, and side by side with any it
+ * overlaps), untimed todos in an "All day" row, and a red line at the current time.
  * Zooms with a pinch or Ctrl + scroll (which is also how a trackpad pinch arrives). With
  * `onAddAt`, a short orange line in the time column follows the mouse, snapped to the ticks, and
  * a click adds a todo there. With `onMove`, each timed todo has a handle on its right to drag it
@@ -482,6 +573,7 @@ export function TodoTimeline({
       layoutBlocks(
         timed.map(({ todo, start }) => ({
           start,
+          duration: todo.duration,
           contentHeight: contentHeights[todo.id] ?? ONE_LINE_HEIGHT,
         })),
         hourHeight,
@@ -489,10 +581,9 @@ export function TodoTimeline({
     [timed, contentHeights, hourHeight],
   );
   const drag = useTimeDrag(scroller, grid, hourHeight, timed, onMove);
-  const lastBlock = blocks[blocks.length - 1];
   const gridHeight = Math.max(
     offsetOf(24 * 60, hourHeight),
-    lastBlock ? lastBlock.top + lastBlock.height : 0,
+    ...blocks.map(({ top, height }) => top + height),
   );
 
   // Opens two hours above now (today), the first timed todo, or 8 am.
@@ -553,16 +644,17 @@ export function TodoTimeline({
               // While it's dragged, it follows the pointer, showing the time it would snap to.
               const dragged = drag.dragging?.id === todo.id ? drag.dragging : null;
               const landing = drag.settling === todo.id;
+              const block = blocks[index];
               return (
                 <div
                   key={todo.id}
-                  className={`absolute right-0 ${dragged ? "z-20 drop-shadow-lg" : ""} ${
+                  className={`absolute ${dragged ? "z-20 drop-shadow-lg" : ""} ${
                     landing ? "z-20 [transition:top_200ms_cubic-bezier(0.34,1.56,0.64,1),filter_150ms_ease-out] motion-reduce:[transition:none]" : ""
                   }`}
                   style={{
-                    left: GUTTER_WIDTH,
-                    top: dragged ? dragged.top : blocks[index].top,
-                    height: blocks[index].height,
+                    ...columnStyle(block, GUTTER_WIDTH, 0),
+                    top: dragged ? dragged.top : block.top,
+                    height: block.height,
                     paddingBottom: BLOCK_GAP,
                   }}
                 >
@@ -572,6 +664,7 @@ export function TodoTimeline({
                     onMeasure={measureBlock}
                     showTime
                     fill
+                    height={todo.duration ? block.height - BLOCK_GAP : undefined}
                     handleSpace={Boolean(onMove)}
                   />
                   {onMove ? (
@@ -753,7 +846,10 @@ export const SubHourLines = memo(function SubHourLines({ hourHeight }: { hourHei
   });
 });
 
-/** One todo: a box tinted by priority with its title in full. Done todos are gray. */
+/**
+ * One todo: a box tinted by priority with its title in full, or as much as fits in a box as tall
+ * as the todo's duration. Done todos are gray.
+ */
 export function TimelineChip({
   todo,
   onOpen,
@@ -761,6 +857,7 @@ export function TimelineChip({
   showTime = false,
   fill = false,
   stacked = false,
+  height,
   handleSpace = false,
 }: {
   todo: Todo;
@@ -770,15 +867,29 @@ export function TimelineChip({
   fill?: boolean;
   /** The time under the title, for a narrow column. */
   stacked?: boolean;
+  /**
+   * How tall the box is, when that's set by the todo's duration rather than its title: the title
+   * is cut short to the lines that fit, and below one line it's a single smaller line.
+   */
+  height?: number;
   /** Room on the right for the drag handle drawn over it. */
   handleSpace?: boolean;
 }) {
   const priority = priorityOf(todo.priority);
   const time = showTime && todo.dueTime ? formatTime(todo.dueTime) : null;
+  const length = time && todo.duration ? formatDuration(todo.duration) : null;
   const content = useRef<HTMLSpanElement>(null);
   const { id } = todo;
 
-  // A block is never shorter than its title, which wraps differently at each width.
+  const lines =
+    height === undefined ? undefined : Math.floor((height - CHIP_PADDING) / TITLE_LINE_HEIGHT);
+  const compact = lines !== undefined && lines < 1;
+  // In a narrow column, the time takes the last line.
+  const titleLines =
+    lines === undefined || compact ? undefined : Math.max(stacked && time ? lines - 1 : lines, 1);
+
+  // A block without a duration is never shorter than its title, which wraps differently at each
+  // width.
   useEffect(() => {
     const element = content.current;
     if (!element || !onMeasure) return;
@@ -791,29 +902,41 @@ export function TimelineChip({
     <button
       type="button"
       onClick={() => onOpen(todo)}
-      aria-label={`${todo.title}${time ? `, ${time}` : ""}, ${priority.label} priority${
-        todo.completed ? ", done" : ""
-      }. Open details`}
+      aria-label={`${todo.title}${time ? `, ${time}` : ""}${length ? `, ${length}` : ""}, ${
+        priority.label
+      } priority${todo.completed ? ", done" : ""}. Open details`}
       className={`flex w-full shrink-0 cursor-pointer flex-col rounded-md text-left transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${
         fill ? "h-full" : ""
-      } ${todo.completed ? "bg-field" : priority.card}`}
+      } ${height === undefined ? "" : "overflow-hidden"} ${compact ? "justify-center" : ""} ${
+        todo.completed ? "bg-field" : priority.card
+      }`}
     >
       <span
         ref={content}
-        className={`flex w-full py-[5px] pl-2 ${handleSpace ? "pr-6" : "pr-2"} ${
-          stacked ? "flex-col" : "items-start gap-2"
+        className={`flex w-full pl-2 ${handleSpace ? "pr-6" : "pr-2"} ${
+          compact ? "items-center gap-1" : stacked ? "flex-col py-[5px]" : "items-start gap-2 py-[5px]"
         }`}
       >
         <span
-          className={`min-w-0 flex-1 text-sm leading-[18px] font-semibold wrap-break-word ${
-            todo.completed ? "text-subtle line-through" : priority.title
-          }`}
+          style={
+            titleLines === undefined
+              ? undefined
+              : {
+                  display: "-webkit-box",
+                  WebkitBoxOrient: "vertical",
+                  WebkitLineClamp: titleLines,
+                  overflow: "hidden",
+                }
+          }
+          className={`min-w-0 flex-1 font-semibold ${
+            compact ? "truncate text-xs leading-[14px]" : "text-sm leading-[18px] wrap-break-word"
+          } ${todo.completed ? "text-subtle line-through" : priority.title}`}
         >
           {todo.title}
         </span>
         {time ? (
           <span
-            className={`shrink-0 text-xs leading-[18px] ${
+            className={`shrink-0 ${compact ? "text-[11px] leading-[14px]" : "text-xs leading-[18px]"} ${
               todo.completed ? "text-muted" : priority.title
             }`}
           >
