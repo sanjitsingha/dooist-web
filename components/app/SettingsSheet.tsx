@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowLeft,
   Bell,
   Blocks,
   CalendarSync,
@@ -10,6 +11,7 @@ import {
   LoaderCircle,
   MessageSquareText,
   Moon,
+  Plus,
   RotateCcw,
   Settings2,
   Sun,
@@ -18,12 +20,14 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode, type ToggleEvent } from "react";
 
+import { CategoryChip, CategoryHash } from "@/components/app/CategoryHash";
 import { OverflowMenu } from "@/components/app/OverflowMenu";
 import { SwitchTrack } from "@/components/app/SwitchTrack";
 import { ErrorMessage } from "@/components/auth/AuthButtons";
 import { Sheet } from "@/components/home/Sheet";
 import { Pagination } from "@/components/reporting/Pagination";
 import { useCalendarConnection, type CalendarProblem } from "@/hooks/useCalendarConnection";
+import { useCategories } from "@/hooks/useCategories";
 import { useHideCompleted } from "@/hooks/useHideCompleted";
 import { useDefaultTab } from "@/hooks/useDefaultTab";
 import {
@@ -33,6 +37,16 @@ import {
 } from "@/hooks/useNotificationSettings";
 import { useNow } from "@/hooks/useNow";
 import { RECENTLY_DELETED_DAYS, useRecentlyDeleted } from "@/hooks/useRecentlyDeleted";
+import {
+  CATEGORY_COLORS,
+  categoryHex,
+  categoryNameProblem,
+  clipCategoryName,
+  colorOnColor,
+  isCustomColor,
+  type Category,
+  type CategoryColor,
+} from "@/lib/categories";
 import type { FeedbackSubject } from "@/lib/database.types";
 import { formatDayPhrase, formatDueDateTime, fromDateKey, toDateKey } from "@/lib/dates";
 import { FEEDBACK_SUBJECTS, MAX_FEEDBACK_LENGTH, sendFeedback } from "@/lib/feedback";
@@ -111,6 +125,8 @@ const ROW = "flex min-h-[52px] items-center gap-3 px-2";
 const TEXT_ROW = "flex min-h-16 items-center gap-3 py-2.5";
 const ROW_TITLE = "block text-base text-text";
 const ROW_DESCRIPTION = "mt-0.5 block text-[13px] leading-[18px] text-muted";
+/** A row that opens a page of its own, with a chevron at the right. */
+const NAV_ROW = `-mx-2 flex w-full min-h-16 items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-field ${FOCUS}`;
 
 function Pane({ title, children }: { title: string; children?: ReactNode }) {
   return (
@@ -182,18 +198,57 @@ function AppearancePane({
   );
 }
 
+/** General's own pages, each shown in General's place with a way back. */
+type GeneralPage = "category" | "deleted";
+
+const GENERAL_PAGE_TITLES: Record<GeneralPage, string> = {
+  category: "Category",
+  deleted: "Recently deleted",
+};
+
+/**
+ * The title of one of General's pages, with a back arrow to General before it and the page's own
+ * button, if it has one, at the right, before the sheet's close button.
+ */
+function PageTitle({
+  title,
+  onBack,
+  action,
+}: {
+  title: string;
+  onBack: () => void;
+  action?: ReactNode;
+}) {
+  return (
+    // On desktop, as high as the sheet's close button, so a button here lines up with it.
+    <div className="mb-1 flex items-center gap-1 pr-10 md:-mt-2">
+      <button
+        type="button"
+        onClick={onBack}
+        autoFocus
+        aria-label="Back to General"
+        className={`-ml-2 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-text transition-colors hover:bg-field ${FOCUS}`}
+      >
+        <ArrowLeft aria-hidden="true" className="size-5" />
+      </button>
+      <h3 className="min-w-0 flex-1 truncate text-xl font-bold text-text">{title}</h3>
+      {action}
+    </div>
+  );
+}
+
 function GeneralPane({
   user,
-  onRestoreTodo,
-  whenSaved,
+  onOpen,
+  backFrom,
 }: {
   user: CurrentUser;
-  onRestoreTodo: (todo: Todo) => void;
-  whenSaved: () => Promise<void>;
+  onOpen: (page: GeneralPage) => void;
+  /** The page just left with its back arrow, so focus goes to its row again. */
+  backFrom: GeneralPage | null;
 }) {
   const { hideCompleted, setHideCompleted } = useHideCompleted(user.id);
   const { defaultTab, setDefaultTab } = useDefaultTab(user.id);
-  const [showDeleted, setShowDeleted] = useState(false);
 
   return (
     <Pane title="General">
@@ -223,8 +278,21 @@ function GeneralPane({
       />
       <button
         type="button"
-        onClick={() => setShowDeleted(true)}
-        className={`-mx-2 flex w-full min-h-16 items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-field ${FOCUS}`}
+        onClick={() => onOpen("category")}
+        autoFocus={backFrom === "category"}
+        className={NAV_ROW}
+      >
+        <span className="min-w-0 flex-1">
+          <span className={ROW_TITLE}>Category</span>
+          <span className={ROW_DESCRIPTION}>Organize your todos by category.</span>
+        </span>
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />
+      </button>
+      <button
+        type="button"
+        onClick={() => onOpen("deleted")}
+        autoFocus={backFrom === "deleted"}
+        className={NAV_ROW}
       >
         <span className="min-w-0 flex-1">
           <span className={ROW_TITLE}>Recently deleted</span>
@@ -232,14 +300,6 @@ function GeneralPane({
         </span>
         <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />
       </button>
-      {showDeleted ? (
-        <RecentlyDeletedSheet
-          user={user}
-          onRestoreTodo={onRestoreTodo}
-          whenSaved={whenSaved}
-          onClose={() => setShowDeleted(false)}
-        />
-      ) : null}
     </Pane>
   );
 }
@@ -256,16 +316,17 @@ function deletedAgo(at: number, now: Date): string {
   return `Deleted ${days} days ago`;
 }
 
-function RecentlyDeletedSheet({
+/** General's Recently deleted page, shown in the section's place, with a way back to General. */
+function RecentlyDeletedPane({
   user,
   onRestoreTodo,
   whenSaved,
-  onClose,
+  onBack,
 }: {
   user: CurrentUser;
   onRestoreTodo: (todo: Todo) => void;
   whenSaved: () => Promise<void>;
-  onClose: () => void;
+  onBack: () => void;
 }) {
   const { todos, status, retry, restore } = useRecentlyDeleted(user.id, whenSaved, onRestoreTodo);
   const now = useNow();
@@ -280,8 +341,8 @@ function RecentlyDeletedSheet({
   };
 
   return (
-    <Sheet label="Recently deleted" large onRequestClose={onClose}>
-      <h2 className="mb-1 pr-10 text-xl font-bold text-text">Recently deleted</h2>
+    <>
+      <PageTitle title={GENERAL_PAGE_TITLES.deleted} onBack={onBack} />
       <p className="mb-4 text-sm leading-5 text-muted">
         Todos you deleted in the last {RECENTLY_DELETED_DAYS} days. Restore puts one back on its due
         date, just as it was.
@@ -350,6 +411,240 @@ function RecentlyDeletedSheet({
           </div>
         </>
       )}
+    </>
+  );
+}
+
+/** General's Category page: the categories made so far, and Add to make another. */
+function CategoryPane({ user, onBack }: { user: CurrentUser; onBack: () => void }) {
+  const { categories, addCategory, updateCategory, removeCategory } = useCategories(user.id);
+  /** The dialog that's open: "new" for Add, or the category being edited. */
+  const [editing, setEditing] = useState<Category | "new" | null>(null);
+
+  return (
+    <>
+      <PageTitle
+        title={GENERAL_PAGE_TITLES.category}
+        onBack={onBack}
+        action={
+          <button
+            type="button"
+            onClick={() => setEditing("new")}
+            aria-label="Add category"
+            className={`flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-text transition-colors hover:bg-field ${FOCUS}`}
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            Add
+          </button>
+        }
+      />
+
+      {categories.length === 0 ? (
+        <p className="mt-3 py-2.5 text-sm leading-5 text-muted">No categories yet.</p>
+      ) : (
+        <ul className="mt-3">
+          {categories.map((category) => (
+            <li key={category.id} className={`${TEXT_ROW} border-b border-line last:border-b-0`}>
+              <CategoryHash color={category.color} />
+              <span className={`${ROW_TITLE} min-w-0 flex-1 truncate`}>{category.name}</span>
+              <OverflowMenu
+                label={`${category.name} options`}
+                actions={[
+                  { label: "Edit", onSelect: () => setEditing(category) },
+                  {
+                    label: "Delete",
+                    destructive: true,
+                    onSelect: () => removeCategory(category.id),
+                  },
+                ]}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {editing ? (
+        <CategorySheet
+          category={editing === "new" ? null : editing}
+          others={
+            editing === "new" ? categories : categories.filter(({ id }) => id !== editing.id)
+          }
+          onSave={(changes) => {
+            if (editing === "new") addCategory(changes);
+            else updateCategory(editing.id, changes);
+            setEditing(null);
+          }}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** A color circle: 32px, or its column's width when that's less. */
+const SWATCH =
+  "flex aspect-square w-full max-w-8 items-center justify-center justify-self-center rounded-full";
+
+const RAINBOW =
+  "conic-gradient(#ef4444, #eab308, #22c55e, #06b6d4, #3b82f6, #a855f7, #ec4899, #ef4444)";
+
+/**
+ * The last color circle, for any color: a rainbow with a + that opens the browser's color picker,
+ * starting from the color picked now. Once a custom color is picked it shows that color, checked.
+ */
+function CustomColorSwatch({
+  color,
+  onPick,
+}: {
+  color: CategoryColor;
+  onPick: (hex: `#${string}`) => void;
+}) {
+  const selected = isCustomColor(color);
+  const hex = categoryHex(color);
+  return (
+    <span
+      title="Custom color"
+      style={{ background: selected ? hex : RAINBOW }}
+      className={`relative ${SWATCH} has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-ink ${
+        selected ? "ring-2 ring-ink ring-offset-2 ring-offset-surface" : ""
+      }`}
+    >
+      {selected ? (
+        <Check aria-hidden="true" style={{ color: colorOnColor(hex) }} className="size-4" />
+      ) : (
+        <Plus aria-hidden="true" className="size-4 text-white drop-shadow-sm" />
+      )}
+      {/* Over the whole circle, unseen, so a click opens the picker right there. */}
+      <input
+        type="color"
+        value={hex}
+        onChange={(event) => onPick(event.target.value.toLowerCase() as `#${string}`)}
+        aria-label="Custom color"
+        className="absolute inset-0 size-full cursor-pointer rounded-full opacity-0"
+      />
+    </span>
+  );
+}
+
+/** Asks for a category's name, which can have emoji in it, and its color: a new one, or `category`. */
+function CategorySheet({
+  category,
+  others,
+  onSave,
+  onClose,
+}: {
+  category: Category | null;
+  /** The other categories, whose names this one can't take. */
+  others: readonly Category[];
+  onSave: (changes: Pick<Category, "name" | "color">) => void;
+  onClose: () => void;
+}) {
+  const nameId = useId();
+  const colorGroup = useId();
+  const [name, setName] = useState(category?.name ?? "");
+  const [color, setColor] = useState<CategoryColor>(category?.color ?? CATEGORY_COLORS[0].value);
+  const [error, setError] = useState<string | null>(null);
+  const title = category ? "Edit category" : "New category";
+
+  const save = () => {
+    const problem = categoryNameProblem(name, others);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    onSave({ name, color });
+  };
+
+  return (
+    <Sheet label={title} onRequestClose={onClose}>
+      <h2 className="mb-4 pr-10 text-xl font-bold text-text">{title}</h2>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+        className="flex flex-col gap-5"
+      >
+        <div>
+          <label htmlFor={nameId} className="mb-2 block text-sm font-semibold text-text">
+            Name
+          </label>
+          {/* No maxLength: it counts an emoji as 2 to 11, where the limit counts it as 1. */}
+          <input
+            id={nameId}
+            value={name}
+            onChange={(event) => {
+              setName(clipCategoryName(event.target.value));
+              setError(null);
+            }}
+            autoFocus
+            autoComplete="off"
+            placeholder="Like 💼 Work or 🛒 Groceries"
+            aria-invalid={error ? true : undefined}
+            className="block h-12 w-full rounded-xl border-[1.5px] border-line bg-surface px-3.5 text-base text-text outline-none transition-colors placeholder:text-subtle focus:border-primary"
+          />
+        </div>
+
+        <fieldset>
+          <legend className="mb-2 block text-sm font-semibold text-text">Color</legend>
+          {/* One line: the presets and the custom circle, smaller on a narrow phone. */}
+          <div
+            style={{
+              gridTemplateColumns: `repeat(${CATEGORY_COLORS.length + 1}, minmax(0, 1fr))`,
+            }}
+            className="grid gap-1.5"
+          >
+            {CATEGORY_COLORS.map(({ value, label, hex }) => {
+              const selected = value === color;
+              return (
+                <label
+                  key={value}
+                  title={label}
+                  style={{ backgroundColor: hex }}
+                  className={`${SWATCH} cursor-pointer text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-ink ${
+                    selected ? "ring-2 ring-ink ring-offset-2 ring-offset-surface" : ""
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name={colorGroup}
+                    value={value}
+                    checked={selected}
+                    onChange={() => setColor(value)}
+                    aria-label={label}
+                    className="sr-only"
+                  />
+                  {selected ? <Check aria-hidden="true" className="size-4" /> : null}
+                </label>
+              );
+            })}
+            <CustomColorSwatch color={color} onPick={setColor} />
+          </div>
+        </fieldset>
+
+        <div>
+          <span className="mb-2 block text-sm font-semibold text-text">Preview</span>
+          <CategoryChip name={name.trim()} color={color} size="large" />
+        </div>
+
+        <ErrorMessage message={error} />
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className={`${BUTTON} bg-field text-text enabled:hover:bg-line`}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={!name.trim()}
+            className={`${BUTTON} bg-primary text-white enabled:hover:bg-primary-pressed`}
+          >
+            {category ? "Save" : "Create"}
+          </button>
+        </div>
+      </form>
     </Sheet>
   );
 }
@@ -895,6 +1190,14 @@ export function SettingsSheet({
   onClose: () => void;
 }) {
   const [section, setSection] = useState<Section>("general");
+  /** One of General's pages, open in General's place. */
+  const [generalPage, setGeneralPage] = useState<GeneralPage | null>(null);
+  /** The page last left with its back arrow, so General puts focus on its row. */
+  const [backFrom, setBackFrom] = useState<GeneralPage | null>(null);
+  const goBack = (page: GeneralPage) => {
+    setBackFrom(page);
+    setGeneralPage(null);
+  };
 
   return (
     <Sheet label="Settings" wide onRequestClose={onClose}>
@@ -912,7 +1215,11 @@ export function SettingsSheet({
                   key={id}
                   type="button"
                   aria-current={active ? "true" : undefined}
-                  onClick={() => setSection(id)}
+                  onClick={() => {
+                    setSection(id);
+                    setGeneralPage(null);
+                    setBackFrom(null);
+                  }}
                   className={`flex h-9 shrink-0 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${
                     active
                       ? "bg-field font-semibold text-ink"
@@ -931,15 +1238,26 @@ export function SettingsSheet({
         </div>
 
         <section
-          aria-label={SECTIONS.find(({ id }) => id === section)?.label}
+          aria-label={
+            section === "general" && generalPage
+              ? GENERAL_PAGE_TITLES[generalPage]
+              : SECTIONS.find(({ id }) => id === section)?.label
+          }
           className="min-h-0 flex-1 overflow-y-auto p-5 pb-[max(20px,env(safe-area-inset-bottom))] md:p-8"
         >
           {section === "general" ? (
-            <GeneralPane
-              user={user}
-              onRestoreTodo={onRestoreTodo}
-              whenSaved={whenSaved}
-            />
+            generalPage === "deleted" ? (
+              <RecentlyDeletedPane
+                user={user}
+                onRestoreTodo={onRestoreTodo}
+                whenSaved={whenSaved}
+                onBack={() => goBack("deleted")}
+              />
+            ) : generalPage === "category" ? (
+              <CategoryPane user={user} onBack={() => goBack("category")} />
+            ) : (
+              <GeneralPane user={user} onOpen={setGeneralPage} backFrom={backFrom} />
+            )
           ) : null}
           {section === "appearance" ? (
             <AppearancePane appearance={appearance} onChange={onAppearanceChange} />

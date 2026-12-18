@@ -153,13 +153,15 @@ export function useTodos(userId: string) {
     [],
   );
 
+  /** Adds it, showing at once, and gives back the new todo's id. */
   const addTodo = useCallback(
-    (todo: NewTodo) => {
+    (todo: NewTodo): string => {
       const created: Todo = { ...todo, id: createId(), completed: false, createdAt: Date.now() };
       write(
         (current) => [...current, created],
         () => createClient().from("todos").insert(toRow(created, userId)).select().single(),
       );
+      return created.id;
     },
     [userId, write],
   );

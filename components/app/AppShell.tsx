@@ -22,10 +22,12 @@ import { AddTodoSheet } from "@/components/home/TodoSheets";
 import { useAddTodoShortcut } from "@/hooks/useAddTodoShortcut";
 import { useAppearance } from "@/hooks/useAppearance";
 import { useBrowserNotifications } from "@/hooks/useBrowserNotifications";
+import { useCategories, useTodoCategories } from "@/hooks/useCategories";
 import { readDefaultTab } from "@/hooks/useDefaultTab";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useToday } from "@/hooks/useToday";
 import { useTodos } from "@/hooks/useTodos";
+import type { Category } from "@/lib/categories";
 import type { DateKey, TimeKey } from "@/lib/dates";
 import type { CurrentUser } from "@/lib/session";
 
@@ -38,6 +40,8 @@ type AppValue = ReturnType<typeof useTodos> & {
   selectDate: (date: DateKey | null) => void;
   /** Opens Add todo on this day, at this time (a slot clicked on a timeline). */
   openAddAt: (date: DateKey, time: TimeKey) => void;
+  /** The category a todo is in, if any, as kept in this browser. */
+  categoryOf: (todoId: string) => Category | undefined;
 };
 
 /** Add todo, while it's open: on the picked day, or on a day and time clicked on a timeline. */
@@ -77,6 +81,15 @@ export function AppShell({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const { appearance, setAppearance } = useAppearance(user.id);
+  const { categories } = useCategories(user.id);
+  const { todoCategories, setTodoCategory } = useTodoCategories(user.id);
+  const categoryOf = useMemo(() => {
+    const byId = new Map(categories.map((category) => [category.id, category]));
+    return (todoId: string) => {
+      const categoryId = todoCategories[todoId];
+      return categoryId ? byId.get(categoryId) : undefined;
+    };
+  }, [categories, todoCategories]);
   const alerts = useNotifications(user.id, todos.todos, version);
   const [accountError, setAccountError] = useState<string | null>(null);
 
@@ -91,8 +104,8 @@ export function AppShell({
   const selected = picked ?? today;
   const openAddAt = useCallback((date: DateKey, time: TimeKey) => setAdding({ date, time }), []);
   const value = useMemo(
-    () => ({ ...todos, user, today, selected, selectDate: setPicked, openAddAt }),
-    [todos, user, today, selected, openAddAt],
+    () => ({ ...todos, user, today, selected, selectDate: setPicked, openAddAt, categoryOf }),
+    [todos, user, today, selected, openAddAt, categoryOf],
   );
 
   const { addTodo, saveError, clearSaveError } = todos;
@@ -140,9 +153,11 @@ export function AppShell({
             today={today}
             startDate={adding.date ?? selected}
             startTime={adding.time}
+            categories={categories}
             onClose={() => setAdding(null)}
-            onAdd={(todo) => {
-              addTodo(todo);
+            onAdd={(todo, categoryId) => {
+              const id = addTodo(todo);
+              if (categoryId) setTodoCategory(id, categoryId);
               // Show the todo's day, so the new todo is visible on Today right away.
               setPicked(todo.dueDate === today ? null : todo.dueDate);
               setAdding(null);

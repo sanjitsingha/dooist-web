@@ -2,6 +2,9 @@
 
 import { Calendar, Check } from "lucide-react";
 
+import { useApp } from "@/components/app/AppShell";
+import { CategoryChip } from "@/components/app/CategoryHash";
+
 import {
   formatDueDateTime,
   getDueDateKind,
@@ -40,7 +43,7 @@ function DueDateChip({ todo, now }: { todo: Todo; now: Date }) {
   );
 }
 
-/** One todo: a checkbox, its title and due date, on a card tinted by priority. */
+/** One todo: a checkbox, its title, due date and category, on a card tinted by priority. */
 export function TodoCard({
   todo,
   now,
@@ -53,6 +56,7 @@ export function TodoCard({
   onToggle: (todo: Todo) => void;
 }) {
   const priority = priorityOf(todo.priority);
+  const category = useApp().categoryOf(todo.id);
 
   return (
     <div
@@ -64,7 +68,9 @@ export function TodoCard({
       <button
         type="button"
         onClick={() => onOpen(todo)}
-        aria-label={`${todo.title}, ${dueLabel(todo, now)}, ${priority.label} priority${
+        aria-label={`${todo.title}, ${dueLabel(todo, now)}, ${
+          category ? `${category.name}, ` : ""
+        }${priority.label} priority${
           todo.completed ? ", done" : ""
         }. Open details`}
         className="absolute inset-0 cursor-pointer rounded-2xl transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
@@ -95,6 +101,9 @@ export function TodoCard({
         </p>
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <DueDateChip todo={todo} now={now} />
+          {category ? (
+            <CategoryChip name={category.name} color={category.color} size="small" />
+          ) : null}
         </div>
       </div>
     </div>

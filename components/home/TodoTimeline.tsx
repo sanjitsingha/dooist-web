@@ -16,6 +16,8 @@ import {
   useState,
 } from "react";
 
+import { useApp } from "@/components/app/AppShell";
+import { CategoryChip } from "@/components/app/CategoryHash";
 import { useNow } from "@/hooks/useNow";
 import {
   MINUTES_PER_DAY,
@@ -876,6 +878,7 @@ export function TimelineChip({
   handleSpace?: boolean;
 }) {
   const priority = priorityOf(todo.priority);
+  const category = useApp().categoryOf(todo.id);
   const time = showTime && todo.dueTime ? formatTime(todo.dueTime) : null;
   const length = time && todo.duration ? formatDuration(todo.duration) : null;
   const content = useRef<HTMLSpanElement>(null);
@@ -884,9 +887,17 @@ export function TimelineChip({
   const lines =
     height === undefined ? undefined : Math.floor((height - CHIP_PADDING) / TITLE_LINE_HEIGHT);
   const compact = lines !== undefined && lines < 1;
-  // In a narrow column, the time takes the last line.
+  // In a narrow column, the time takes a line of its own.
+  const timeLines = stacked && time ? 1 : 0;
+  // The category takes the line under the title, bottom left, when that leaves a line for the title.
+  const categoryShown =
+    category !== undefined && !compact && (lines === undefined || lines - timeLines >= 2)
+      ? category
+      : null;
   const titleLines =
-    lines === undefined || compact ? undefined : Math.max(stacked && time ? lines - 1 : lines, 1);
+    lines === undefined || compact
+      ? undefined
+      : Math.max(lines - timeLines - (categoryShown ? 1 : 0), 1);
 
   // A block without a duration is never shorter than its title, which wraps differently at each
   // width.
@@ -902,9 +913,9 @@ export function TimelineChip({
     <button
       type="button"
       onClick={() => onOpen(todo)}
-      aria-label={`${todo.title}${time ? `, ${time}` : ""}${length ? `, ${length}` : ""}, ${
-        priority.label
-      } priority${todo.completed ? ", done" : ""}. Open details`}
+      aria-label={`${todo.title}${time ? `, ${time}` : ""}${length ? `, ${length}` : ""}${
+        category ? `, ${category.name}` : ""
+      }, ${priority.label} priority${todo.completed ? ", done" : ""}. Open details`}
       className={`flex w-full shrink-0 cursor-pointer flex-col rounded-md text-left transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${
         fill ? "h-full" : ""
       } ${height === undefined ? "" : "overflow-hidden"} ${compact ? "justify-center" : ""} ${
@@ -913,34 +924,45 @@ export function TimelineChip({
     >
       <span
         ref={content}
-        className={`flex w-full pl-2 ${handleSpace ? "pr-6" : "pr-2"} ${
-          compact ? "items-center gap-1" : stacked ? "flex-col py-[5px]" : "items-start gap-2 py-[5px]"
+        className={`flex w-full flex-col pl-2 ${handleSpace ? "pr-6" : "pr-2"} ${
+          compact ? "" : "py-[5px]"
         }`}
       >
         <span
-          style={
-            titleLines === undefined
-              ? undefined
-              : {
-                  display: "-webkit-box",
-                  WebkitBoxOrient: "vertical",
-                  WebkitLineClamp: titleLines,
-                  overflow: "hidden",
-                }
-          }
-          className={`min-w-0 flex-1 font-semibold ${
-            compact ? "truncate text-xs leading-[14px]" : "text-sm leading-[18px] wrap-break-word"
-          } ${todo.completed ? "text-subtle line-through" : priority.title}`}
+          className={`flex w-full ${
+            compact ? "items-center gap-1" : stacked ? "flex-col" : "items-start gap-2"
+          }`}
         >
-          {todo.title}
-        </span>
-        {time ? (
           <span
-            className={`shrink-0 ${compact ? "text-[11px] leading-[14px]" : "text-xs leading-[18px]"} ${
-              todo.completed ? "text-muted" : priority.title
-            }`}
+            style={
+              titleLines === undefined
+                ? undefined
+                : {
+                    display: "-webkit-box",
+                    WebkitBoxOrient: "vertical",
+                    WebkitLineClamp: titleLines,
+                    overflow: "hidden",
+                  }
+            }
+            className={`min-w-0 flex-1 font-semibold ${
+              compact ? "truncate text-xs leading-[14px]" : "text-sm leading-[18px] wrap-break-word"
+            } ${todo.completed ? "text-subtle line-through" : priority.title}`}
           >
-            {time}
+            {todo.title}
+          </span>
+          {time ? (
+            <span
+              className={`shrink-0 ${
+                compact ? "text-[11px] leading-[14px]" : "text-xs leading-[18px]"
+              } ${todo.completed ? "text-muted" : priority.title}`}
+            >
+              {time}
+            </span>
+          ) : null}
+        </span>
+        {categoryShown ? (
+          <span className="flex min-w-0">
+            <CategoryChip name={categoryShown.name} color={categoryShown.color} size="small" />
           </span>
         ) : null}
       </span>

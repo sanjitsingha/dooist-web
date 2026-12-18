@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   Flag,
+  Hash,
   Hourglass,
   Undo2,
   X,
@@ -19,13 +20,16 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
+  type ToggleEvent,
 } from "react";
 
+import { CategoryChip, CategoryHash } from "@/components/app/CategoryHash";
 import { OverflowMenu } from "@/components/app/OverflowMenu";
 import { DatePickerSheet } from "@/components/home/DatePickerSheet";
 import { Sheet } from "@/components/home/Sheet";
 import { TimeSelector } from "@/components/home/TimeSelector";
 import { useNow } from "@/hooks/useNow";
+import type { Category } from "@/lib/categories";
 import {
   MINUTES_PER_DAY,
   addDays,
@@ -252,6 +256,166 @@ function DurationRow({ value, onChange }: { value: string; onChange: (value: str
   );
 }
 
+const CATEGORY_MENU_WIDTH = 240;
+const CATEGORY_ITEM_HEIGHT = 44;
+/** The menu's padding and border, top and bottom together. */
+const CATEGORY_MENU_CHROME = 14;
+/** Six and a half items, so a longer list shows it scrolls. */
+const CATEGORY_MENU_MAX_HEIGHT = 6.5 * CATEGORY_ITEM_HEIGHT + CATEGORY_MENU_CHROME;
+const MENU_GAP = 4;
+const SCREEN_MARGIN = 16;
+
+/**
+ * The picked category, a # in its color and its name, opening a menu of None and every category
+ * the same way, under the button and lined up with its right edge (above it when there isn't room
+ * below). A browser popover, like the ⋮ menu, so the sheet's edges don't cut it off.
+ */
+function CategoryPicker({
+  id,
+  categories,
+  value,
+  onChange,
+}: {
+  id: string;
+  categories: readonly Category[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const menuId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const chosen = categories.find((category) => category.id === value);
+
+  // Placed once on opening, so moving the page away from it closes it. Scrolling the menu doesn't.
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: Event) => {
+      if (event.target instanceof Node && menu.current?.contains(event.target)) return;
+      menu.current?.hidePopover();
+    };
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [open]);
+
+  const place = (event: ToggleEvent<HTMLDivElement>) => {
+    if (event.newState !== "open" || !trigger.current) return;
+    const box = trigger.current.getBoundingClientRect();
+    const height = Math.min(
+      (categories.length + 1) * CATEGORY_ITEM_HEIGHT + CATEGORY_MENU_CHROME,
+      CATEGORY_MENU_MAX_HEIGHT,
+    );
+    const width = Math.min(CATEGORY_MENU_WIDTH, window.innerWidth - 2 * SCREEN_MARGIN);
+    const opensUp =
+      box.bottom + MENU_GAP + height > window.innerHeight - SCREEN_MARGIN &&
+      box.top - MENU_GAP - height >= SCREEN_MARGIN;
+    const { style } = event.currentTarget;
+    style.width = `${width}px`;
+    style.maxHeight = `${height}px`;
+    style.left = `${Math.max(SCREEN_MARGIN, box.right - width)}px`;
+    style.top = `${opensUp ? box.top - MENU_GAP - height : box.bottom + MENU_GAP}px`;
+  };
+
+  const pick = (next: string) => {
+    menu.current?.hidePopover();
+    onChange(next);
+    trigger.current?.focus();
+  };
+
+  const options = [
+    { id: "", name: "None", category: null },
+    ...categories.map((category) => ({ id: category.id, name: category.name, category })),
+  ];
+
+  return (
+    <>
+      <button
+        ref={trigger}
+        id={id}
+        type="button"
+        popoverTarget={menuId}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={menuId}
+        aria-label={`Category: ${chosen?.name ?? "None"}`}
+        className={`${PICKER_BUTTON} max-w-48 min-w-0`}
+      >
+        {chosen ? <CategoryHash color={chosen.color} /> : null}
+        <span className={`min-w-0 truncate ${chosen ? "" : "text-muted"}`}>
+          {chosen?.name ?? "None"}
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`size-3.5 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+
+      <div
+        ref={menu}
+        id={menuId}
+        popover="auto"
+        role="listbox"
+        aria-label="Category"
+        onBeforeToggle={place}
+        onToggle={(event) => setOpen(event.newState === "open")}
+        className="fixed inset-auto m-0 overflow-y-auto rounded-xl border border-line bg-surface py-1.5 text-text shadow-lg"
+      >
+        {options.map((option) => {
+          const selected = option.id === (chosen?.id ?? "");
+          return (
+            <button
+              key={option.id || "none"}
+              type="button"
+              role="option"
+              aria-selected={selected}
+              onClick={() => pick(option.id)}
+              className="flex h-11 w-full cursor-pointer items-center gap-2.5 px-4 text-left text-[15px] text-text transition-colors hover:bg-field focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+            >
+              {option.category ? (
+                <CategoryHash color={option.category.color} />
+              ) : (
+                <span aria-hidden="true" className="size-4 shrink-0" />
+              )}
+              <span className={`min-w-0 flex-1 truncate ${option.category ? "" : "text-muted"}`}>
+                {option.name}
+              </span>
+              {selected ? <Check aria-hidden="true" className="size-4 shrink-0 text-ink" /> : null}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/** Which category a todo goes in, made in Settings, or none. With none made yet, says so. */
+function CategoryRow({
+  categories,
+  value,
+  onChange,
+}: {
+  categories: readonly Category[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <Row icon={Hash} label="Category" htmlFor={id}>
+      {categories.length === 0 ? (
+        <span id={id} className="text-sm text-muted">
+          Add one in Settings
+        </span>
+      ) : (
+        <CategoryPicker id={id} categories={categories} value={value} onChange={onChange} />
+      )}
+    </Row>
+  );
+}
+
 function PriorityField({ value, onChange }: { value: Priority; onChange: (value: Priority) => void }) {
   const name = useId();
   return (
@@ -304,6 +468,7 @@ export function AddTodoSheet({
   today,
   startDate,
   startTime,
+  categories,
   onAdd,
   onClose,
 }: {
@@ -311,7 +476,9 @@ export function AddTodoSheet({
   startDate: DateKey;
   /** A time to start with, like one clicked on the timeline. */
   startTime?: TimeKey;
-  onAdd: (todo: NewTodo) => void;
+  /** The account's categories, one of which the todo can go in. */
+  categories: readonly Category[];
+  onAdd: (todo: NewTodo, categoryId: string | null) => void;
   onClose: () => void;
 }) {
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -323,6 +490,9 @@ export function AddTodoSheet({
   const [priority, setPriority] = useState<Priority>("medium");
   const [duration, setDuration] = useState("");
   const [reminder, setReminder] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  // Found each time, so a category deleted in another tab meanwhile isn't kept.
+  const category = categories.find(({ id }) => id === categoryId);
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => titleRef.current?.focus(), []);
@@ -337,15 +507,18 @@ export function AddTodoSheet({
       setProblem(wrong);
       return;
     }
-    onAdd({
-      title: cleanTitle(title),
-      description: description.trim() || undefined,
-      dueDate,
-      dueTime: dueTime || undefined,
-      reminderTime: reminder || undefined,
-      duration: duration ? Number(duration) : undefined,
-      priority,
-    });
+    onAdd(
+      {
+        title: cleanTitle(title),
+        description: description.trim() || undefined,
+        dueDate,
+        dueTime: dueTime || undefined,
+        reminderTime: reminder || undefined,
+        duration: duration ? Number(duration) : undefined,
+        priority,
+      },
+      category?.id ?? null,
+    );
   };
 
   const titleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -358,7 +531,13 @@ export function AddTodoSheet({
   return (
     <Sheet label="Add todo" medium onRequestClose={onClose}>
       <form onSubmit={submit} noValidate>
-        <div className="pr-8">
+        <div className="flex items-start gap-2 pr-8">
+          {/* The picked category, written before the name. The Category row says it aloud. */}
+          {category ? (
+            <span aria-hidden="true" className="mt-1 flex max-w-[45%] shrink-0">
+              <CategoryChip name={category.name} color={category.color} />
+            </span>
+          ) : null}
           <textarea
             ref={titleRef}
             rows={1}
@@ -368,7 +547,7 @@ export function AddTodoSheet({
             placeholder="Todo name"
             onChange={(event) => setTitle(event.target.value)}
             onKeyDown={titleKeyDown}
-            className={`${TEXT_FIELD} py-1 text-[22px] leading-7 font-bold placeholder:text-muted`}
+            className={`${TEXT_FIELD} min-w-0 flex-1 py-1 text-[22px] leading-7 font-bold placeholder:text-muted`}
           />
         </div>
         <textarea
@@ -394,6 +573,7 @@ export function AddTodoSheet({
             }}
           />
           <PriorityField value={priority} onChange={setPriority} />
+          <CategoryRow categories={categories} value={categoryId} onChange={setCategoryId} />
           <DurationRow value={duration} onChange={setDuration} />
           <TimeRow
             icon={Bell}
