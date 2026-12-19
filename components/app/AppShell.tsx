@@ -21,7 +21,7 @@ import { SettingsSheet } from "@/components/app/SettingsSheet";
 import { AddTodoSheet } from "@/components/home/TodoSheets";
 import { useAppearance } from "@/hooks/useAppearance";
 import { useBrowserNotifications } from "@/hooks/useBrowserNotifications";
-import { useCategories, useTodoCategories } from "@/hooks/useCategories";
+import { useCategories } from "@/hooks/useCategories";
 import { readDefaultTab } from "@/hooks/useDefaultTab";
 import { useNotifications } from "@/hooks/useNotifications";
 import { SHORTCUTS, useShortcut } from "@/hooks/useShortcut";
@@ -30,6 +30,8 @@ import { useTodos } from "@/hooks/useTodos";
 import type { Category } from "@/lib/categories";
 import type { DateKey, TimeKey } from "@/lib/dates";
 import type { CurrentUser } from "@/lib/session";
+
+type CategoryValue = ReturnType<typeof useCategories>;
 
 type AppValue = ReturnType<typeof useTodos> & {
   user: CurrentUser;
@@ -40,12 +42,15 @@ type AppValue = ReturnType<typeof useTodos> & {
   selectDate: (date: DateKey | null) => void;
   /** Opens Add todo on this day, at this time (a slot clicked on a timeline). */
   openAddAt: (date: DateKey, time: TimeKey) => void;
-  /** The account's categories, made in Settings. */
+  /** The account's categories, made in Settings here or on the phone. */
   categories: readonly Category[];
-  /** The category a todo is in, if any, as kept in this browser. */
-  categoryOf: (todoId: string) => Category | undefined;
-  /** Puts a todo in a category, or in none with null. */
-  setTodoCategory: (todoId: string, categoryId: string | null) => void;
+  /** The category a todo (or its history) is in. None when it's in none, or it was deleted. */
+  categoryOf: (item: { categoryId?: string }) => Category | undefined;
+  /** Whether the account's categories have loaded yet. */
+  categoriesStatus: CategoryValue["status"];
+  addCategory: CategoryValue["addCategory"];
+  updateCategory: CategoryValue["updateCategory"];
+  removeCategory: CategoryValue["removeCategory"];
 };
 
 /** Add todo, while it's open: on the picked day, or on a day and time clicked on a timeline. */
@@ -85,15 +90,21 @@ export function AppShell({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const { appearance, setAppearance } = useAppearance(user.id);
-  const { categories } = useCategories(user.id);
-  const { todoCategories, setTodoCategory } = useTodoCategories(user.id);
+  // Once categories this browser kept are in the account, its todos are loaded again in theirs.
+  const {
+    categories,
+    status: categoriesStatus,
+    saveError: categoryError,
+    clearSaveError: clearCategoryError,
+    addCategory,
+    updateCategory,
+    removeCategory,
+  } = useCategories(user.id, todos.sync);
   const categoryOf = useMemo(() => {
     const byId = new Map(categories.map((category) => [category.id, category]));
-    return (todoId: string) => {
-      const categoryId = todoCategories[todoId];
-      return categoryId ? byId.get(categoryId) : undefined;
-    };
-  }, [categories, todoCategories]);
+    return ({ categoryId }: { categoryId?: string }) =>
+      categoryId ? byId.get(categoryId) : undefined;
+  }, [categories]);
   const alerts = useNotifications(user.id, todos.todos, version);
   const [accountError, setAccountError] = useState<string | null>(null);
 
@@ -116,10 +127,25 @@ export function AppShell({
       selectDate: setPicked,
       openAddAt,
       categories,
+      categoriesStatus,
       categoryOf,
-      setTodoCategory,
+      addCategory,
+      updateCategory,
+      removeCategory,
     }),
-    [todos, user, today, selected, openAddAt, categories, categoryOf, setTodoCategory],
+    [
+      todos,
+      user,
+      today,
+      selected,
+      openAddAt,
+      categories,
+      categoriesStatus,
+      categoryOf,
+      addCategory,
+      updateCategory,
+      removeCategory,
+    ],
   );
 
   const { addTodo, saveError, clearSaveError } = todos;
@@ -144,7 +170,7 @@ export function AppShell({
   useShortcut(SHORTCUTS.addTodo, openAdd);
   useShortcut(SHORTCUTS.profile, openAccount);
   useShortcut(SHORTCUTS.settings, openSettings);
-  const message = saveError ?? accountError;
+  const message = saveError ?? categoryError ?? accountError;
 
   return (
     <AppContext value={value}>
@@ -171,9 +197,8 @@ export function AppShell({
             startTime={adding.time}
             categories={categories}
             onClose={() => setAdding(null)}
-            onAdd={(todo, categoryId) => {
-              const id = addTodo(todo);
-              if (categoryId) setTodoCategory(id, categoryId);
+            onAdd={(todo) => {
+              addTodo(todo);
               // Show the todo's day, so the new todo is visible on Today right away.
               setPicked(todo.dueDate === today ? null : todo.dueDate);
               setAdding(null);
@@ -242,6 +267,7 @@ export function AppShell({
               aria-label="Dismiss"
               onClick={() => {
                 clearSaveError();
+                clearCategoryError();
                 setAccountError(null);
               }}
               className="cursor-pointer rounded-md p-1 hover:bg-on-ink/10 focus-visible:outline-2 focus-visible:outline-on-ink"

@@ -515,7 +515,7 @@ export function AddTodoSheet({
   startTime?: TimeKey;
   /** The account's categories, one of which the todo can go in. */
   categories: readonly Category[];
-  onAdd: (todo: NewTodo, categoryId: string | null) => void;
+  onAdd: (todo: NewTodo) => void;
   onClose: () => void;
 }) {
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -528,7 +528,7 @@ export function AddTodoSheet({
   const [duration, setDuration] = useState("");
   const [reminder, setReminder] = useState("");
   const [categoryId, setCategoryId] = useState("");
-  // Found each time, so a category deleted in another tab meanwhile isn't kept.
+  // Found each time, so a category deleted meanwhile, like on the phone, isn't kept.
   const category = categories.find(({ id }) => id === categoryId);
   const { chip: categoryChip, indent: nameIndent } = useCategoryBeforeName(category);
   const [problem, setProblem] = useState<string | null>(null);
@@ -545,18 +545,16 @@ export function AddTodoSheet({
       setProblem(wrong);
       return;
     }
-    onAdd(
-      {
-        title: cleanTitle(title),
-        description: description.trim() || undefined,
-        dueDate,
-        dueTime: dueTime || undefined,
-        reminderTime: reminder || undefined,
-        duration: duration ? Number(duration) : undefined,
-        priority,
-      },
-      category?.id ?? null,
-    );
+    onAdd({
+      title: cleanTitle(title),
+      description: description.trim() || undefined,
+      dueDate,
+      dueTime: dueTime || undefined,
+      reminderTime: reminder || undefined,
+      duration: duration ? Number(duration) : undefined,
+      priority,
+      categoryId: category?.id,
+    });
   };
 
   const titleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -663,10 +661,11 @@ export function TodoDetailsSheet({
   const [priority, setPriority] = useState(todo.priority);
   const [duration, setDuration] = useState(todo.duration ? String(todo.duration) : "");
   const [reminder, setReminder] = useState(todo.reminderTime ?? "");
-  const { categories, categoryOf, setTodoCategory } = useApp();
-  const [openedCategoryId] = useState(() => categoryOf(todo.id)?.id ?? "");
+  const { categories, categoryOf } = useApp();
+  // None when its category was deleted, so that isn't saved back unless another is picked.
+  const [openedCategoryId] = useState(() => categoryOf(todo)?.id ?? "");
   const [categoryId, setCategoryId] = useState(openedCategoryId);
-  // Found each time, so a category deleted in another tab meanwhile isn't kept.
+  // Found each time, so a category deleted meanwhile, like on the phone, isn't kept.
   const category = categories.find(({ id }) => id === categoryId);
   const { chip: categoryChip, indent: nameIndent } = useCategoryBeforeName(category);
   const [problem, setProblem] = useState<string | null>(null);
@@ -703,10 +702,9 @@ export function TodoDetailsSheet({
     const nextDuration = duration ? Number(duration) : undefined;
     if (nextDuration !== (opened.duration || undefined)) changes.duration = nextDuration;
     if (reminderChanged) changes.reminderTime = reminder || undefined;
+    if (categoryId !== openedCategoryId) changes.categoryId = category?.id;
 
     if (Object.keys(changes).length > 0) onSave(changes);
-    // Kept in this browser, apart from the todo itself.
-    if (categoryId !== openedCategoryId) setTodoCategory(todo.id, category?.id ?? null);
     return true;
   };
 

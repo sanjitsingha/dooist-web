@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Todo } from "@/lib/todos";
 
 const PAGE_SIZE = 500;
-const COLUMNS = "id,title,created_at,updated_at,completed,completed_at,deleted_at";
+const COLUMNS = "id,title,created_at,updated_at,completed,completed_at,deleted_at,category_id";
 
 /** Every row, deleted ones too, since a delete is part of the history. */
 async function fetchRows(userId: string): Promise<ActivityRow[]> {

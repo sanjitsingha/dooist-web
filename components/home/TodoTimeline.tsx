@@ -878,7 +878,7 @@ export function TimelineChip({
   handleSpace?: boolean;
 }) {
   const priority = priorityOf(todo.priority);
-  const category = useApp().categoryOf(todo.id);
+  const category = useApp().categoryOf(todo);
   const time = showTime && todo.dueTime ? formatTime(todo.dueTime) : null;
   const length = time && todo.duration ? formatDuration(todo.duration) : null;
   const content = useRef<HTMLSpanElement>(null);

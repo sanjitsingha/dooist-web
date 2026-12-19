@@ -22,11 +22,20 @@ export type Todo = {
   completed: boolean;
   completedAt?: number;
   createdAt: number;
+  /** The category it's in, if any. It may name one that's since been deleted: that counts as none. */
+  categoryId?: string;
 };
 
 export type NewTodo = Pick<
   Todo,
-  "title" | "description" | "dueDate" | "dueTime" | "reminderTime" | "duration" | "priority"
+  | "title"
+  | "description"
+  | "dueDate"
+  | "dueTime"
+  | "reminderTime"
+  | "duration"
+  | "priority"
+  | "categoryId"
 >;
 
 /** What can be changed on a saved todo. A key set to undefined clears that value. */
@@ -86,6 +95,7 @@ export function fromRow(row: TodoRow): Todo {
     completed: row.completed,
     completedAt: row.completed_at ? Date.parse(row.completed_at) : undefined,
     createdAt: Date.parse(row.created_at),
+    categoryId: row.category_id ?? undefined,
   };
 }
 
@@ -104,6 +114,7 @@ export function toRow(todo: Todo, userId: string): TodoInsert {
     completed_at: todo.completedAt ? new Date(todo.completedAt).toISOString() : null,
     created_at: new Date(todo.createdAt).toISOString(),
     deleted_at: null,
+    category_id: todo.categoryId ?? null,
   };
 }
 
@@ -117,6 +128,7 @@ export function toPatch(changes: TodoChanges): Partial<TodoInsert> {
   if ("reminderTime" in changes) patch.reminder_time = changes.reminderTime ?? null;
   if ("duration" in changes) patch.duration = changes.duration ?? null;
   if ("priority" in changes && changes.priority) patch.priority = changes.priority;
+  if ("categoryId" in changes) patch.category_id = changes.categoryId ?? null;
   return patch;
 }
 

@@ -194,7 +194,7 @@ export function ReportingScreen() {
             (event) =>
               (everyType || types.includes(event.kind)) &&
               (!chosenCategories ||
-                chosenCategories.ids.has(categoryOf(event.todoId)?.id ?? NO_CATEGORY)) &&
+                chosenCategories.ids.has(categoryOf(event)?.id ?? NO_CATEGORY)) &&
               matchesDate(event.at, date, today),
           )
         : [],

@@ -4,7 +4,7 @@ import { CategoryHash } from "@/components/app/CategoryHash";
 import { FilterCheckbox, FilterDropdown } from "@/components/reporting/FilterDropdown";
 import type { Category } from "@/lib/categories";
 
-/** Stands for the todos in no category. Category ids are UUIDs, so it can't be one. */
+/** Stands for the todos in no category. Every category id has a dash in it, so it can't be one. */
 export const NO_CATEGORY = "none";
 const NO_CATEGORY_LABEL = "No category";
 

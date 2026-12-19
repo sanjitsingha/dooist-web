@@ -1,5 +1,5 @@
 /**
- * The `todos` table, shared with the Android app. Keep in step with its
+ * The `todos` and `categories` tables, shared with the Android app. Keep in step with its
  * supabase/migrations. Dates are "YYYY-MM-DD" and times of day are "HH:mm".
  */
 export type Priority = "high" | "medium" | "low";
@@ -19,10 +19,30 @@ export type TodoRow = {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
+  /** One of the account's categories, or null for none. A deleted or missing one counts as none. */
+  category_id: string | null;
 };
 
 /** `updated_at` is stamped by the server on every write. */
-export type TodoInsert = Omit<TodoRow, "updated_at"> & { updated_at?: string };
+export type TodoInsert = Omit<TodoRow, "updated_at" | "category_id"> & {
+  updated_at?: string;
+  category_id?: string | null;
+};
+
+/** A category todos can be put in. */
+export type CategoryRow = {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string;
+  /** A preset's name, like "orange", or a custom color as "#rrggbb". */
+  color: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+};
+
+export type CategoryInsert = Omit<CategoryRow, "updated_at"> & { updated_at?: string };
 
 /** One row per account, shared with the Android app. The web only changes `appearance`. */
 export type UserSettingsRow = {
@@ -99,6 +119,12 @@ export type Database = {
         Row: TodoRow;
         Insert: TodoInsert;
         Update: Partial<TodoInsert>;
+        Relationships: [];
+      };
+      categories: {
+        Row: CategoryRow;
+        Insert: CategoryInsert;
+        Update: Partial<CategoryInsert>;
         Relationships: [];
       };
       user_settings: {

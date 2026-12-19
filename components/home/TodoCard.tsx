@@ -56,7 +56,7 @@ export function TodoCard({
   onToggle: (todo: Todo) => void;
 }) {
   const priority = priorityOf(todo.priority);
-  const category = useApp().categoryOf(todo.id);
+  const category = useApp().categoryOf(todo);
 
   return (
     <div

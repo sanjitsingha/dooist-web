@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode, type ToggleEvent } from "react";
 
+import { useApp } from "@/components/app/AppShell";
 import { CategoryChip, CategoryHash } from "@/components/app/CategoryHash";
 import { OverflowMenu } from "@/components/app/OverflowMenu";
 import { SwitchTrack } from "@/components/app/SwitchTrack";
@@ -27,7 +28,6 @@ import { ErrorMessage } from "@/components/auth/AuthButtons";
 import { Sheet } from "@/components/home/Sheet";
 import { Pagination } from "@/components/reporting/Pagination";
 import { useCalendarConnection, type CalendarProblem } from "@/hooks/useCalendarConnection";
-import { useCategories } from "@/hooks/useCategories";
 import { useHideCompleted } from "@/hooks/useHideCompleted";
 import { useDefaultTab } from "@/hooks/useDefaultTab";
 import {
@@ -417,8 +417,8 @@ function RecentlyDeletedPane({
 }
 
 /** General's Category page: the categories made so far, and Add to make another. */
-function CategoryPane({ user, onBack }: { user: CurrentUser; onBack: () => void }) {
-  const { categories, addCategory, updateCategory, removeCategory } = useCategories(user.id);
+function CategoryPane({ onBack }: { onBack: () => void }) {
+  const { categories, categoriesStatus, addCategory, updateCategory, removeCategory } = useApp();
   /** The dialog that's open: "new" for Add, or the category being edited. */
   const [editing, setEditing] = useState<Category | "new" | null>(null);
 
@@ -441,7 +441,13 @@ function CategoryPane({ user, onBack }: { user: CurrentUser; onBack: () => void 
       />
 
       {categories.length === 0 ? (
-        <p className="mt-3 py-2.5 text-sm leading-5 text-muted">No categories yet.</p>
+        <p className="mt-3 py-2.5 text-sm leading-5 text-muted">
+          {categoriesStatus === "loading"
+            ? "Loading categories…"
+            : categoriesStatus === "error"
+              ? "Couldn’t load your categories. Check your connection and try again."
+              : "No categories yet."}
+        </p>
       ) : (
         <ul className="mt-3">
           {categories.map((category) => (
@@ -1288,7 +1294,7 @@ export function SettingsSheet({
                 onBack={() => goBack("deleted")}
               />
             ) : generalPage === "category" ? (
-              <CategoryPane user={user} onBack={() => goBack("category")} />
+              <CategoryPane onBack={() => goBack("category")} />
             ) : (
               <GeneralPane user={user} onOpen={setGeneralPage} backFrom={backFrom} />
             )

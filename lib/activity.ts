@@ -3,7 +3,14 @@ import { addDays, fromDateKey, toDateKey, type DateKey } from "@/lib/dates";
 
 export type ActivityRow = Pick<
   TodoRow,
-  "id" | "title" | "created_at" | "updated_at" | "completed" | "completed_at" | "deleted_at"
+  | "id"
+  | "title"
+  | "created_at"
+  | "updated_at"
+  | "completed"
+  | "completed_at"
+  | "deleted_at"
+  | "category_id"
 >;
 
 export type ActivityKind = "added" | "updated" | "completed" | "deleted";
@@ -18,6 +25,8 @@ export type ActivityEvent = {
   kind: ActivityKind;
   title: string;
   at: number;
+  /** The category the todo is in now, if any. */
+  categoryId?: string;
 };
 
 /** A save this close to adding, completing or deleting is part of that, not a separate edit. */
@@ -31,7 +40,14 @@ export function buildActivity(rows: readonly ActivityRow[]): ActivityEvent[] {
   const events: ActivityEvent[] = [];
   for (const row of rows) {
     const push = (kind: ActivityKind, at: number) =>
-      events.push({ id: `${row.id}:${kind}`, todoId: row.id, kind, title: row.title, at });
+      events.push({
+        id: `${row.id}:${kind}`,
+        todoId: row.id,
+        kind,
+        title: row.title,
+        at,
+        categoryId: row.category_id ?? undefined,
+      });
 
     const created = Date.parse(row.created_at);
     const known = [created];

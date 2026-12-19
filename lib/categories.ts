@@ -1,3 +1,5 @@
+import type { CategoryInsert, CategoryRow } from "@/lib/database.types";
+
 /** The colors a category can have, in mid tones. The values are what's saved, so keep them. */
 export const CATEGORY_COLORS = [
   { value: "orange", label: "Orange", hex: "#fc5c2c" },
@@ -132,4 +134,36 @@ export function parseCategories(saved: unknown): Category[] {
       },
     ];
   });
+}
+
+/** The account's categories, as the apps show them: oldest first, any odd color made safe. */
+export function fromCategoryRows(rows: readonly CategoryRow[]): Category[] {
+  return parseCategories(
+    rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      color: row.color,
+      createdAt: Date.parse(row.created_at),
+    })),
+  ).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+}
+
+/** A category as the account keeps it, cut to what the database takes. */
+export function toCategoryRow(category: Category, userId: string): CategoryInsert {
+  return {
+    id: category.id,
+    user_id: userId,
+    name: category.name.trim(),
+    // By code point, as the database counts, so an emoji isn't cut in two.
+    description: [...category.description.trim()].slice(0, MAX_CATEGORY_DESCRIPTION_LENGTH).join(""),
+    color: category.color,
+    created_at: new Date(category.createdAt > 0 ? category.createdAt : Date.now()).toISOString(),
+    deleted_at: null,
+  };
+}
+
+/** For matching categories by name, the way a name is checked for being taken. */
+export function categoryNameKey(name: string): string {
+  return name.trim().toLocaleLowerCase();
 }
