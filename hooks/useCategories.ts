@@ -80,21 +80,32 @@ export function useCategories(userId: string) {
     (category: Omit<Category, "id" | "createdAt">) => {
       categoryStore.save(key, [
         ...categoryStore.read(key),
-        { ...category, name: category.name.trim(), id: crypto.randomUUID(), createdAt: Date.now() },
+        {
+          ...category,
+          name: category.name.trim(),
+          description: category.description.trim(),
+          id: crypto.randomUUID(),
+          createdAt: Date.now(),
+        },
       ]);
     },
     [key],
   );
 
   const updateCategory = useCallback(
-    (id: string, changes: Pick<Category, "name" | "color">) => {
+    (id: string, changes: Pick<Category, "name" | "description" | "color">) => {
       categoryStore.save(
         key,
-        categoryStore
-          .read(key)
-          .map((category) =>
-            category.id === id ? { ...category, ...changes, name: changes.name.trim() } : category,
-          ),
+        categoryStore.read(key).map((category) =>
+          category.id === id
+            ? {
+                ...category,
+                ...changes,
+                name: changes.name.trim(),
+                description: changes.description.trim(),
+              }
+            : category,
+        ),
       );
     },
     [key],

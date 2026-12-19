@@ -11,6 +11,11 @@ import { TodoDetailsSheet } from "@/components/home/TodoSheets";
 import { ActionBadge, REPORT_TYPES } from "@/components/reporting/ActionBadge";
 import { DownloadReportButton } from "@/components/reporting/DownloadReportButton";
 import { Pagination } from "@/components/reporting/Pagination";
+import {
+  NO_CATEGORY,
+  ReportCategoryFilter,
+  categoryChoice,
+} from "@/components/reporting/ReportCategoryFilter";
 import { ReportDateFilter } from "@/components/reporting/ReportDateFilter";
 import { ReportTypeFilter } from "@/components/reporting/ReportTypeFilter";
 import { useActivity } from "@/hooks/useActivity";
@@ -153,43 +158,74 @@ function Empty({ heading, text }: { heading: string; text: string }) {
   );
 }
 
-/** A log of what happened to your todos, by day, with filters for the action and the date. */
+/**
+ * A log of what happened to your todos, by day, with filters for the action, the todo's category
+ * and the date.
+ */
 export function ReportingScreen() {
-  const { user, today, todos, whenSaved, updateTodo, toggleTodo, deleteTodo } = useApp();
+  const {
+    user,
+    today,
+    todos,
+    whenSaved,
+    updateTodo,
+    toggleTodo,
+    deleteTodo,
+    categories,
+    categoryOf,
+  } = useApp();
   const { events, status, retry } = useActivity(user.id, todos, whenSaved);
   const [types, setTypes] = useState<readonly ReportType[]>([]);
+  const [categoryIds, setCategoryIds] = useState<readonly string[]>([]);
   const [date, setDate] = useState<DateChoice>("today");
   const [openId, setOpenId] = useState<string | null>(null);
   const openable = useMemo(() => new Set(todos.map((todo) => todo.id)), [todos]);
   const detailsTodo = openId ? todos.find((todo) => todo.id === openId) : undefined;
 
   const everyType = types.length === 0 || types.length === REPORT_TYPES.length;
+  const chosenCategories = useMemo(
+    () => categoryChoice(categoryIds, categories),
+    [categoryIds, categories],
+  );
   const shown = useMemo(
     () =>
       today
         ? events.filter(
             (event) =>
-              (everyType || types.includes(event.kind)) && matchesDate(event.at, date, today),
+              (everyType || types.includes(event.kind)) &&
+              (!chosenCategories ||
+                chosenCategories.ids.has(categoryOf(event.todoId)?.id ?? NO_CATEGORY)) &&
+              matchesDate(event.at, date, today),
           )
         : [],
-    [events, everyType, types, date, today],
+    [events, everyType, types, chosenCategories, categoryOf, date, today],
   );
   const onlyUncompleted = types.length === 1 && types[0] === "uncompleted";
 
   return (
     <div className="mx-auto w-full max-w-[720px] px-4 md:px-8">
-      <PageHeader title="Reporting" />
-      <div className="mb-6 flex flex-wrap items-center gap-2">
-        <ReportTypeFilter selected={types} onChange={setTypes} />
-        <ReportDateFilter choice={date} today={today} onChange={setDate} />
+      <PageHeader title="Reporting">
         <DownloadReportButton
           events={shown}
           types={types}
+          categoryNames={chosenCategories?.names}
           date={date}
           today={today}
           user={user}
           disabled={status !== "ready" || shown.length === 0}
         />
+      </PageHeader>
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        <ReportTypeFilter selected={types} onChange={setTypes} />
+        {/* With no categories made yet, there's nothing to pick. */}
+        {categories.length > 0 ? (
+          <ReportCategoryFilter
+            categories={categories}
+            selected={categoryIds}
+            onChange={setCategoryIds}
+          />
+        ) : null}
+        <ReportDateFilter choice={date} today={today} onChange={setDate} />
       </div>
 
       {status === "error" ? (
@@ -218,10 +254,17 @@ export function ReportingScreen() {
       ) : events.length === 0 ? (
         <Empty heading="No activity yet" text="Add a todo and it will show up here." />
       ) : shown.length === 0 ? (
-        <Empty heading="No activity found" text="Try a different action or date." />
+        <Empty
+          heading="No activity found"
+          text={
+            categories.length > 0
+              ? "Try a different action, category or date."
+              : "Try a different action or date."
+          }
+        />
       ) : (
         <ActivityFeed
-          key={`${types.join()}|${date}`}
+          key={`${types.join()}|${categoryIds.join()}|${date}`}
           events={shown}
           today={today}
           user={user}

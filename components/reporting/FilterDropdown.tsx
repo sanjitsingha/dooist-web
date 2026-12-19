@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -10,6 +10,30 @@ import {
   type ReactNode,
   type ToggleEvent,
 } from "react";
+
+/** A checkbox in a filter's list, with what it stands for after it. */
+export function FilterCheckbox({
+  checked,
+  onChange,
+  children,
+}: {
+  checked: boolean;
+  onChange: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <label className="relative flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[13px] font-medium whitespace-nowrap transition-colors hover:bg-field has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ink">
+      <input type="checkbox" checked={checked} onChange={onChange} className="peer sr-only" />
+      <span
+        aria-hidden="true"
+        className="flex size-3.5 shrink-0 items-center justify-center rounded-sm border-[1.5px] border-subtle bg-surface text-white transition-colors peer-checked:border-primary peer-checked:bg-primary"
+      >
+        {checked ? <Check strokeWidth={3.5} className="size-2.5" /> : null}
+      </span>
+      {children}
+    </label>
+  );
+}
 
 /** A small dropdown for the Reporting filters. Clicking away or pressing Escape closes it. */
 export function FilterDropdown({

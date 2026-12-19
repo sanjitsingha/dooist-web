@@ -15,6 +15,7 @@ import {
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -23,6 +24,7 @@ import {
   type ToggleEvent,
 } from "react";
 
+import { useApp } from "@/components/app/AppShell";
 import { CategoryChip, CategoryHash } from "@/components/app/CategoryHash";
 import { OverflowMenu } from "@/components/app/OverflowMenu";
 import { DatePickerSheet } from "@/components/home/DatePickerSheet";
@@ -416,6 +418,41 @@ function CategoryRow({
   );
 }
 
+/**
+ * A todo's category chip, written before its name like a word: the name's first line starts after
+ * the chip, and the lines after it start at the left, under it. A text box can't wrap around
+ * anything, so the chip sits over the name's box, which indents its first line by the chip's width.
+ * Put `chip` and the name's text box in a `relative` box, and give the text box `indent` as style.
+ */
+function useCategoryBeforeName(category: Category | undefined) {
+  const chipRef = useRef<HTMLSpanElement>(null);
+  const [chipWidth, setChipWidth] = useState(0);
+  const categoryId = category?.id;
+
+  useLayoutEffect(() => {
+    const chip = chipRef.current;
+    if (!chip) return;
+    // Measured before the page is drawn, so the name never shows under the chip.
+    const measure = () => setChipWidth(chip.offsetWidth);
+    measure();
+    // And again whenever it changes size, like a longer category name.
+    const observer = new ResizeObserver(measure);
+    observer.observe(chip);
+    return () => observer.disconnect();
+  }, [categoryId]);
+
+  const chip = category ? (
+    // Hidden from screen readers: the Category row says it.
+    <span ref={chipRef} aria-hidden="true" className="absolute top-1 left-0 flex max-w-[45%]">
+      <CategoryChip name={category.name} color={category.color} />
+    </span>
+  ) : null;
+  // The chip and the 8px between it and the name.
+  const indent = category && chipWidth ? { textIndent: chipWidth + 8 } : undefined;
+
+  return { chip, indent };
+}
+
 function PriorityField({ value, onChange }: { value: Priority; onChange: (value: Priority) => void }) {
   const name = useId();
   return (
@@ -493,6 +530,7 @@ export function AddTodoSheet({
   const [categoryId, setCategoryId] = useState("");
   // Found each time, so a category deleted in another tab meanwhile isn't kept.
   const category = categories.find(({ id }) => id === categoryId);
+  const { chip: categoryChip, indent: nameIndent } = useCategoryBeforeName(category);
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => titleRef.current?.focus(), []);
@@ -531,13 +569,8 @@ export function AddTodoSheet({
   return (
     <Sheet label="Add todo" medium onRequestClose={onClose}>
       <form onSubmit={submit} noValidate>
-        <div className="flex items-start gap-2 pr-8">
-          {/* The picked category, written before the name. The Category row says it aloud. */}
-          {category ? (
-            <span aria-hidden="true" className="mt-1 flex max-w-[45%] shrink-0">
-              <CategoryChip name={category.name} color={category.color} />
-            </span>
-          ) : null}
+        <div className="relative pr-8">
+          {categoryChip}
           <textarea
             ref={titleRef}
             rows={1}
@@ -547,7 +580,8 @@ export function AddTodoSheet({
             placeholder="Todo name"
             onChange={(event) => setTitle(event.target.value)}
             onKeyDown={titleKeyDown}
-            className={`${TEXT_FIELD} min-w-0 flex-1 py-1 text-[22px] leading-7 font-bold placeholder:text-muted`}
+            style={nameIndent}
+            className={`${TEXT_FIELD} py-1 text-[22px] leading-7 font-bold placeholder:text-muted`}
           />
         </div>
         <textarea
@@ -629,6 +663,12 @@ export function TodoDetailsSheet({
   const [priority, setPriority] = useState(todo.priority);
   const [duration, setDuration] = useState(todo.duration ? String(todo.duration) : "");
   const [reminder, setReminder] = useState(todo.reminderTime ?? "");
+  const { categories, categoryOf, setTodoCategory } = useApp();
+  const [openedCategoryId] = useState(() => categoryOf(todo.id)?.id ?? "");
+  const [categoryId, setCategoryId] = useState(openedCategoryId);
+  // Found each time, so a category deleted in another tab meanwhile isn't kept.
+  const category = categories.find(({ id }) => id === categoryId);
+  const { chip: categoryChip, indent: nameIndent } = useCategoryBeforeName(category);
   const [problem, setProblem] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -665,6 +705,8 @@ export function TodoDetailsSheet({
     if (reminderChanged) changes.reminderTime = reminder || undefined;
 
     if (Object.keys(changes).length > 0) onSave(changes);
+    // Kept in this browser, apart from the todo itself.
+    if (categoryId !== openedCategoryId) setTodoCategory(todo.id, category?.id ?? null);
     return true;
   };
 
@@ -699,7 +741,8 @@ export function TodoDetailsSheet({
           ]}
         />
       </div>
-      <div className="pr-[72px]">
+      <div className="relative pr-[72px]">
+        {categoryChip}
         <textarea
           rows={1}
           value={title}
@@ -713,6 +756,7 @@ export function TodoDetailsSheet({
               event.currentTarget.blur();
             }
           }}
+          style={nameIndent}
           className={`${TEXT_FIELD} py-1 text-[22px] leading-7 font-bold placeholder:text-muted ${
             todo.completed ? "text-subtle line-through" : "text-text"
           }`}
@@ -741,6 +785,7 @@ export function TodoDetailsSheet({
         }}
       />
       <PriorityField value={priority} onChange={setPriority} />
+      <CategoryRow categories={categories} value={categoryId} onChange={setCategoryId} />
       <DurationRow value={duration} onChange={setDuration} />
       <TimeRow
         icon={Bell}

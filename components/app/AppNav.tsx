@@ -27,7 +27,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ToggleEvent } from "react";
 
 import { LogOutButton } from "@/components/LogOutButton";
-import { ADD_TODO_SHORTCUT } from "@/hooks/useAddTodoShortcut";
+import { SHORTCUTS } from "@/hooks/useShortcut";
 import { useSidebar } from "@/hooks/useSidebar";
 import type { CurrentUser } from "@/lib/session";
 import { PRIVACY_PATH } from "@/lib/site";
@@ -107,6 +107,15 @@ type AccountActions = {
   onOpenProfile: () => void;
   onOpenSettings: () => void;
 };
+
+/** A dropdown item's keyboard shortcut, at its right. Screen readers get `aria-keyshortcuts`. */
+function MenuShortcut({ label }: { label: string }) {
+  return (
+    <span aria-hidden="true" className="ml-auto text-xs font-normal whitespace-nowrap text-muted">
+      {label}
+    </span>
+  );
+}
 
 /** Fetches the latest from the account, and says how it went. The dropdown stays open. */
 function SyncItem({ onSync, onError }: Pick<AccountActions, "onSync" | "onError">) {
@@ -223,6 +232,7 @@ function AccountMenu({
           <button
             type="button"
             aria-haspopup="dialog"
+            aria-keyshortcuts={SHORTCUTS.profile.aria}
             onClick={() => {
               menu.current?.hidePopover();
               onOpenProfile();
@@ -231,10 +241,12 @@ function AccountMenu({
           >
             <UserRound aria-hidden="true" className="size-4 shrink-0 text-muted" />
             Profile
+            <MenuShortcut label={SHORTCUTS.profile.label} />
           </button>
           <button
             type="button"
             aria-haspopup="dialog"
+            aria-keyshortcuts={SHORTCUTS.settings.aria}
             onClick={() => {
               menu.current?.hidePopover();
               onOpenSettings();
@@ -243,6 +255,7 @@ function AccountMenu({
           >
             <Settings aria-hidden="true" className="size-4 shrink-0 text-muted" />
             Settings
+            <MenuShortcut label={SHORTCUTS.settings.label} />
           </button>
           {MENU_LINKS.map(({ href, label, icon: Icon }) => {
             const active = pathname === href;
@@ -388,8 +401,8 @@ export function Sidebar({
       <button
         type="button"
         onClick={onAdd}
-        aria-keyshortcuts="Control+Y"
-        title={collapsed ? `Add todo (${ADD_TODO_SHORTCUT})` : undefined}
+        aria-keyshortcuts={SHORTCUTS.addTodo.aria}
+        title={collapsed ? `Add todo (${SHORTCUTS.addTodo.label})` : undefined}
         className={`group flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl px-2.5 text-[15px] font-semibold text-ink transition-colors hover:bg-field rail:justify-center rail:px-0 ${FOCUS}`}
       >
         <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary transition-colors group-hover:bg-primary-pressed">
@@ -400,7 +413,7 @@ export function Sidebar({
           aria-hidden="true"
           className="ml-auto text-[13px] font-normal whitespace-nowrap text-muted rail:hidden"
         >
-          {ADD_TODO_SHORTCUT}
+          {SHORTCUTS.addTodo.label}
         </span>
       </button>
 

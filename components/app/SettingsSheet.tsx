@@ -39,6 +39,7 @@ import { useNow } from "@/hooks/useNow";
 import { RECENTLY_DELETED_DAYS, useRecentlyDeleted } from "@/hooks/useRecentlyDeleted";
 import {
   CATEGORY_COLORS,
+  MAX_CATEGORY_DESCRIPTION_LENGTH,
   categoryHex,
   categoryNameProblem,
   clipCategoryName,
@@ -446,7 +447,14 @@ function CategoryPane({ user, onBack }: { user: CurrentUser; onBack: () => void 
           {categories.map((category) => (
             <li key={category.id} className={`${TEXT_ROW} border-b border-line last:border-b-0`}>
               <CategoryHash color={category.color} />
-              <span className={`${ROW_TITLE} min-w-0 flex-1 truncate`}>{category.name}</span>
+              <span className="min-w-0 flex-1">
+                <span className={`${ROW_TITLE} truncate`}>{category.name}</span>
+                {category.description ? (
+                  <span className={`${ROW_DESCRIPTION} line-clamp-2 break-words`}>
+                    {category.description}
+                  </span>
+                ) : null}
+              </span>
               <OverflowMenu
                 label={`${category.name} options`}
                 actions={[
@@ -526,7 +534,10 @@ function CustomColorSwatch({
   );
 }
 
-/** Asks for a category's name, which can have emoji in it, and its color: a new one, or `category`. */
+/**
+ * Asks for a category's name, which can have emoji in it, what it's for if the person wants to
+ * say, and its color: a new one, or `category`.
+ */
 function CategorySheet({
   category,
   others,
@@ -536,12 +547,14 @@ function CategorySheet({
   category: Category | null;
   /** The other categories, whose names this one can't take. */
   others: readonly Category[];
-  onSave: (changes: Pick<Category, "name" | "color">) => void;
+  onSave: (changes: Pick<Category, "name" | "description" | "color">) => void;
   onClose: () => void;
 }) {
   const nameId = useId();
+  const descriptionId = useId();
   const colorGroup = useId();
   const [name, setName] = useState(category?.name ?? "");
+  const [description, setDescription] = useState(category?.description ?? "");
   const [color, setColor] = useState<CategoryColor>(category?.color ?? CATEGORY_COLORS[0].value);
   const [error, setError] = useState<string | null>(null);
   const title = category ? "Edit category" : "New category";
@@ -552,7 +565,7 @@ function CategorySheet({
       setError(problem);
       return;
     }
-    onSave({ name, color });
+    onSave({ name, description, color });
   };
 
   return (
@@ -579,10 +592,31 @@ function CategorySheet({
             }}
             autoFocus
             autoComplete="off"
-            placeholder="Like 💼 Work or 🛒 Groceries"
+            placeholder="Like 🛒 Groceries"
             aria-invalid={error ? true : undefined}
             className="block h-12 w-full rounded-xl border-[1.5px] border-line bg-surface px-3.5 text-base text-text outline-none transition-colors placeholder:text-subtle focus:border-primary"
           />
+        </div>
+
+        <div>
+          <label htmlFor={descriptionId} className="mb-2 block text-sm font-semibold text-text">
+            Description <span className="font-normal text-muted">(optional)</span>
+          </label>
+          <textarea
+            id={descriptionId}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            maxLength={MAX_CATEGORY_DESCRIPTION_LENGTH}
+            rows={3}
+            placeholder="What goes in this category?"
+            className="block w-full resize-y rounded-xl border-[1.5px] border-line bg-surface px-3.5 py-3 text-base leading-[22px] text-text outline-none transition-colors placeholder:text-subtle focus:border-primary"
+          />
+          {/* Only near the limit, as on Feedback. */}
+          {description.length > MAX_CATEGORY_DESCRIPTION_LENGTH * 0.8 ? (
+            <p className="mt-1.5 text-right text-[13px] text-muted">
+              {description.length} / {MAX_CATEGORY_DESCRIPTION_LENGTH}
+            </p>
+          ) : null}
         </div>
 
         <fieldset>

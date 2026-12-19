@@ -19,12 +19,12 @@ import { NotificationsSheet } from "@/components/app/NotificationsSheet";
 import { SearchSheet } from "@/components/app/SearchSheet";
 import { SettingsSheet } from "@/components/app/SettingsSheet";
 import { AddTodoSheet } from "@/components/home/TodoSheets";
-import { useAddTodoShortcut } from "@/hooks/useAddTodoShortcut";
 import { useAppearance } from "@/hooks/useAppearance";
 import { useBrowserNotifications } from "@/hooks/useBrowserNotifications";
 import { useCategories, useTodoCategories } from "@/hooks/useCategories";
 import { readDefaultTab } from "@/hooks/useDefaultTab";
 import { useNotifications } from "@/hooks/useNotifications";
+import { SHORTCUTS, useShortcut } from "@/hooks/useShortcut";
 import { useToday } from "@/hooks/useToday";
 import { useTodos } from "@/hooks/useTodos";
 import type { Category } from "@/lib/categories";
@@ -40,8 +40,12 @@ type AppValue = ReturnType<typeof useTodos> & {
   selectDate: (date: DateKey | null) => void;
   /** Opens Add todo on this day, at this time (a slot clicked on a timeline). */
   openAddAt: (date: DateKey, time: TimeKey) => void;
+  /** The account's categories, made in Settings. */
+  categories: readonly Category[];
   /** The category a todo is in, if any, as kept in this browser. */
   categoryOf: (todoId: string) => Category | undefined;
+  /** Puts a todo in a category, or in none with null. */
+  setTodoCategory: (todoId: string, categoryId: string | null) => void;
 };
 
 /** Add todo, while it's open: on the picked day, or on a day and time clicked on a timeline. */
@@ -104,13 +108,23 @@ export function AppShell({
   const selected = picked ?? today;
   const openAddAt = useCallback((date: DateKey, time: TimeKey) => setAdding({ date, time }), []);
   const value = useMemo(
-    () => ({ ...todos, user, today, selected, selectDate: setPicked, openAddAt, categoryOf }),
-    [todos, user, today, selected, openAddAt, categoryOf],
+    () => ({
+      ...todos,
+      user,
+      today,
+      selected,
+      selectDate: setPicked,
+      openAddAt,
+      categories,
+      categoryOf,
+      setTodoCategory,
+    }),
+    [todos, user, today, selected, openAddAt, categories, categoryOf, setTodoCategory],
   );
 
   const { addTodo, saveError, clearSaveError } = todos;
   const openAdd = useCallback(() => setAdding({ date: null }), []);
-  const openAccount = () => setAccountOpen(true);
+  const openAccount = useCallback(() => setAccountOpen(true), []);
   const openNotifications = useCallback(() => {
     setAccountOpen(false);
     setSettingsOpen(false);
@@ -118,16 +132,18 @@ export function AppShell({
     setNotificationsOpen(true);
   }, []);
   useBrowserNotifications(user.id, alerts.notifications, alerts.now, openNotifications);
-  const openSettings = () => {
+  const openSettings = useCallback(() => {
     setAccountOpen(false);
     setSearchOpen(false);
     setSettingsOpen(true);
-  };
+  }, []);
   const openSearch = () => {
     setAccountOpen(false);
     setSearchOpen(true);
   };
-  useAddTodoShortcut(openAdd);
+  useShortcut(SHORTCUTS.addTodo, openAdd);
+  useShortcut(SHORTCUTS.profile, openAccount);
+  useShortcut(SHORTCUTS.settings, openSettings);
   const message = saveError ?? accountError;
 
   return (

@@ -28,11 +28,14 @@ export function isCustomColor(color: CategoryColor): color is `#${string}` {
 export type Category = {
   id: string;
   name: string;
+  /** What the category is for, if the person said. Empty when they didn't. */
+  description: string;
   color: CategoryColor;
   createdAt: number;
 };
 
 export const MAX_CATEGORY_NAME_LENGTH = 30;
+export const MAX_CATEGORY_DESCRIPTION_LENGTH = 200;
 
 export function categoryHex(value: CategoryColor): string {
   if (isCustomColor(value)) return HEX_COLOR.test(value) ? value : CATEGORY_COLORS[0].hex;
@@ -109,12 +112,14 @@ export function parseCategories(saved: unknown): Category[] {
   if (!Array.isArray(saved)) return [];
   return saved.flatMap((item): Category[] => {
     if (typeof item !== "object" || item === null) return [];
-    const { id, name, color, createdAt } = item as Record<string, unknown>;
+    const { id, name, description, color, createdAt } = item as Record<string, unknown>;
     if (typeof id !== "string" || typeof name !== "string" || !name.trim()) return [];
     return [
       {
         id,
         name,
+        // Categories saved before descriptions came in have none.
+        description: typeof description === "string" ? description : "",
         color:
           typeof color === "string" && HEX_COLOR.test(color)
             ? (color.toLowerCase() as `#${string}`)

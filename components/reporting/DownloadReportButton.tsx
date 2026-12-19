@@ -42,6 +42,7 @@ function saveFile(blob: Blob, name: string) {
 export function DownloadReportButton({
   events,
   types,
+  categoryNames,
   date,
   today,
   user,
@@ -49,6 +50,8 @@ export function DownloadReportButton({
 }: {
   events: readonly ActivityEvent[];
   types: readonly ReportType[];
+  /** The categories the report is narrowed to. Left out for every category. */
+  categoryNames?: readonly string[];
   date: DateChoice;
   today: DateKey | null;
   user: CurrentUser;
@@ -73,7 +76,14 @@ export function DownloadReportButton({
         today,
         title: "Reporting",
         details: [
-          [user.name ?? user.email, actions, dateChoiceSummary(date, today)].join(" · "),
+          [
+            user.name ?? user.email,
+            actions,
+            dateChoiceSummary(date, today),
+            // Only when narrowed, so a report from someone with no categories doesn't mention them.
+            // Last, as a long line is cut short at its end.
+            ...(categoryNames ? [categoryNames.join(", ")] : []),
+          ].join(" · "),
           `Downloaded ${formatLongDate(toDateKey(now))}, ${formatTime(currentTime(now))}`,
         ],
         avatar: { url: user.avatarUrl, initial: avatarInitial(user) },
@@ -86,14 +96,14 @@ export function DownloadReportButton({
   };
 
   return (
-    <>
+    <div className="relative shrink-0">
       <button
         type="button"
         onClick={download}
         disabled={disabled || working}
         aria-label={working ? "Preparing PDF" : "Download PDF"}
         aria-busy={working}
-        className="ml-auto flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2 text-[13px] font-medium text-text transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-default disabled:text-subtle disabled:hover:bg-surface sm:px-2.5"
+        className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2 text-[13px] font-medium text-text transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-default disabled:text-subtle disabled:hover:bg-surface sm:px-2.5"
       >
         {working ? (
           <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-muted" />
@@ -102,11 +112,15 @@ export function DownloadReportButton({
         )}
         <span className="hidden sm:inline">{working ? "Preparing…" : "Download PDF"}</span>
       </button>
+      {/* Under the button, in the gap above the filters, so the header doesn't grow. */}
       {state === "failed" ? (
-        <p role="alert" className="w-full text-right text-[13px] text-danger">
+        <p
+          role="alert"
+          className="absolute top-full right-0 mt-0.5 text-[13px] leading-4 whitespace-nowrap text-danger"
+        >
           Couldn’t make the PDF. Try again.
         </p>
       ) : null}
-    </>
+    </div>
   );
 }
